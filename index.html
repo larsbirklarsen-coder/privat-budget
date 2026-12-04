@@ -927,10 +927,24 @@ function factFor(c,FB){if(!FB.n)return null;const ign=G(c.g).type==='ignore';
   const per=FB.keys.map(k=>actualIn(c.id,[k]));const sum=per.reduce((s,v)=>s+v,0);
   const months=Array.from({length:12},(_,i)=>{const k=FB.fy+'-'+pad(i+1);const j=FB.keys.indexOf(k);return j>=0?{a:per[j],act:true}:{a:ign?0:budgetFor(c,i+1,FB.fy),act:false}});
   const annual=months.reduce((s,v)=>s+v.a,0),rest=annual-sum;
-  let st=0;for(let i=0;i<12;i++){if(Math.abs(months[i].a)>0.5){st=i+1;break}}
+  let st=0;for(let i=0;i<12;i++){if(months[i].act&&Math.abs(months[i].a)>0.5){st=i+1;break}}
   const firstKey=FB.keys.length?mNum(FB.keys[0]):1;const bo=budObj(c,FB.fy+1);const fq=(bo.f==='m'||!(+bo.f>1))?1:+bo.f;const late=st>1&&(st-firstKey)>=fq;
   const helaar=late?annual*12/(13-st):annual;
-  return {sum,annual,rest,pm:annual/12,per,months,st,late,helaar}}
+  const fx=fixedFor(c,FB);const ref=fx?fx.amt*12/fx.f:helaar;
+  return {sum,annual,rest,pm:annual/12,per,months,st,late,helaar,fx,ref}}
+/* Fast betaling? Én betaling i hver af de sidste 3 indlæste måneder = fast pr. måned → seneste beløb (fx kontingent, der stiger i løbet af året).
+   Få betalinger med fast afstand (kvartal/halvår/år) → seneste betaling, hyppighed og første måned. Ellers null = brug snit. */
+function fixedFor(c,FB){if(!FB.n)return null;const sg=typeOf(c.id)==='income'?1:-1;
+  const rows=FB.keys.map(k=>{const ts=(S.months[k]||[]).filter(t=>t.c===c.id&&counts(t));return {m:mNum(k),n:ts.length,a:ts.reduce((s,t)=>s+sg*t.a,0)}});
+  const L=rows.slice(-3);
+  if(L.length===3&&L.every(r=>r.n===1)&&L[2].m-L[0].m===2&&L[2].a>0)return {f:1,amt:Math.round(L[2].a),s:1,m:L[2].m};
+  const pay=rows.filter(r=>Math.abs(r.a)>0.5);if(!pay.length||pay.length>4)return null;
+  if(pay.some((r,i)=>i&&r.m-pay[i-1].m<2))return null;
+  const gaps=pay.slice(1).map((r,i)=>r.m-pay[i].m);const bo=budObj(c,FB.fy+1);const bf=[3,6,12].includes(+bo.f)?+bo.f:0;
+  const f=gaps.length?(gaps.every(g=>g===gaps[0])&&[3,6].includes(gaps[0])?gaps[0]:0):(bf||(FB.n>=10?12:0));
+  const last=pay[pay.length-1];if(!f||last.n>2||last.a<=0)return null;
+  return {f,amt:Math.round(last.a),s:((last.m-1)%f)+1,m:last.m}}
+const FXL={1:'/md',3:' pr. kvartal',6:' pr. halvår',12:' pr. år'};
 function bColl(){if(!S.ui.bColl){let v={};try{v=JSON.parse(localStorage.getItem('pb.bColl')||'{}')||{}}catch(e){}S.ui.bColl=v}return S.ui.bColl}
 function vBudget(){
   const cats=S.settings.cats;const FB=factBase(S.ui.budgetYear);
@@ -947,12 +961,12 @@ function vBudget(){
   if(!bRole()){const P=planCalc(by);const cmp=(lbl,fr,pb,cu)=>'<tr><td><b>'+lbl+'</b><br><span class="muted" style="font-size:11.5px">ramme / saldo</span></td>'+fr.map((v,i)=>{const c=cu[i];return '<td class="m has">'+nf0.format(Math.round(v))+'<br><span class="'+(c<0?'neg':'muted')+'" style="font-size:11.5px">'+(c<0?'':'✓ ')+nf0.format(Math.round(c))+'</span></td>'}).join('')+'<td class="m has"><b class="'+(cu[11]<0?'neg':'')+'">'+nf0.format(Math.round(cu[11]))+'</b></td></tr>';
    h+='<div class="panel"><h2>Ramme fra Fordeling</h2><p class="sub">Overførslen til Mad og Diverse sætter du under <button class="btn ghost" style="padding:0 4px" type="button" data-act="tab" data-tab="fordeling">Fordeling</button>. Fordel den her på posterne. Tallet under rammen er saldoen på kontoen, når overskud føres videre fra måned til måned. ✓ = kontoen har penge nok, rødt = den går i minus den måned. Startsaldoen skriver du under Fordeling.</p>'+
      '<div class="tablewrap" style="margin-top:10px"><table class="xfer"><thead><tr><th>Ramme</th>'+MON.map(m=>'<th class="r">'+m+'</th>').join('')+'<th class="r">Ultimo året</th></tr></thead><tbody>'+cmp('Mad',P.mad,P.madB,P.madCum)+cmp('Diverse',P.div,P.divB,P.divCum)+'</tbody></table></div></div>'}
-  {const FB0=factBase(by);if(FB0.n)h+='<div class="row" style="gap:8px"><span class="muted">'+FB0.fy+' vises ved hver post'+(FB0.n<12?': faktisk for '+FB0.n+' hele måneder + budget '+FB0.fy+' for resten, så kvartals- og årsposter tælles rigtigt':'')+'. Forskel = '+by+' minus '+FB0.fy+' i kr. En post, der startede i løbet af '+FB0.fy+' (fx et nyt lån), sammenlignes på helår. <b>⚠-procenten</b> viser, når budgettet afviger mere end 10 %.</span><button class="btn" type="button" data-act="usefactall" style="padding:4px 10px">Brug faktisk på alle afvigende</button>'+(S.ui.budUndo&&S.ui.budUndo.y===by?'<button class="btn ghost" type="button" data-act="budundo" style="padding:4px 10px">Fortryd</button>':'')+'<button class="btn ghost" type="button" data-act="bcollall" data-v="1" style="padding:4px 10px">▸ Fold alle sammen</button><button class="btn ghost" type="button" data-act="bcollall" data-v="0" style="padding:4px 10px">▾ Fold alle ud</button></div>'}
+  {const FB0=factBase(by);if(FB0.n)h+='<div class="row" style="gap:8px"><span class="muted">'+FB0.fy+' vises ved hver post'+(FB0.n<12?': faktisk for '+FB0.n+' hele måneder + budget '+FB0.fy+' for resten, så kvartals- og årsposter tælles rigtigt':'')+'. Forskel = '+by+' minus '+FB0.fy+' i kr. En post, der startede i løbet af '+FB0.fy+' (fx et nyt lån), sammenlignes på helår. <b>Brug</b> sætter faste poster (én betaling om måneden, fx kontingent) til det seneste beløb, og poster der betales kvartalsvis, halvårligt eller årligt til den seneste betaling med samme hyppighed. Varierende poster får snittet. Under tallet for '+FB0.fy+' står, hvad Brug vil sætte ind. <b>Fordel</b> sætter posten pr. måned præcis som '+FB0.fy+'. <b>⚠-procenten</b> viser, når budgettet afviger mere end 10 % fra det, Brug ville sætte ind.</span><button class="btn" type="button" data-act="usefactall" style="padding:4px 10px">Brug på alle afvigende</button>'+(S.ui.budUndo&&S.ui.budUndo.y===by?'<button class="btn ghost" type="button" data-act="budundo" style="padding:4px 10px">Fortryd</button>':'')+'<button class="btn ghost" type="button" data-act="bcollall" data-v="1" style="padding:4px 10px">▸ Fold alle sammen</button><button class="btn ghost" type="button" data-act="bcollall" data-v="0" style="padding:4px 10px">▾ Fold alle ud</button></div>'}
   h+='<div class="tablewrap grid"><table><thead><tr><th>Post</th><th>Budget</th><th class="r">Beløb</th><th>Hyppighed</th><th>Første måned</th>'+MON.map(m=>'<th class="r">'+m+'</th>').join('')+'<th class="r">År i alt</th><th class="r">'+FB.fy+(FB.n&&FB.n<12?'<div class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">'+FB.n+' mdr. faktisk + budget</div>':'')+'</th><th>Forskel '+S.ui.budgetYear+' − '+FB.fy+'</th><th></th></tr></thead><tbody>';
   const totals={};S.ui.bfOpen=S.ui.bfOpen||{};
   for(const g of grp()){
     const rows=cats.filter(c=>c.g===g.id&&inB(c));if(bRole()&&!rows.length)continue;const coll=!!bColl()[g.id];
-    h+='<tr class="grp"><td colspan="5"><button class="linkbtn" type="button" data-act="bgrp" data-g="'+g.id+'" style="font-weight:700"><span class="caret">'+(coll?'▸':'▾')+'</span>'+esc(g.name)+'</button>'+(g.type==='ignore'?' <span class="muted" style="font-weight:400">– fx overførsler mellem egne konti</span>':'')+'</td>'+MON.map((_,i)=>'<td class="m" data-gt="'+g.id+'-'+(i+1)+'"></td>').join('')+'<td class="m" data-gt="'+g.id+'-y"></td><td></td><td></td><td><button class="x" type="button" data-act="addcat" data-g="'+g.id+'" title="Tilføj post">＋</button></td></tr>';
+    h+='<tr class="grp"><td colspan="5"><button class="linkbtn" type="button" data-act="bgrp" data-g="'+g.id+'" style="font-weight:700"><span class="caret">'+(coll?'▸':'▾')+'</span>'+esc(g.name)+'</button>'+(g.type==='ignore'?' <span class="muted" style="font-weight:400">– fx overførsler mellem egne konti</span>':'')+'</td>'+MON.map((_,i)=>'<td class="m" data-gt="'+g.id+'-'+(i+1)+'"></td>').join('')+'<td class="m" data-gt="'+g.id+'-y"></td><td class="m" data-gt="'+g.id+'-fy"></td><td data-gt="'+g.id+'-d"></td><td><button class="x" type="button" data-act="addcat" data-g="'+g.id+'" title="Tilføj post">＋</button></td></tr>';
     for(const c of rows){if(coll)continue;
       const b=budObj(c,by);
       const gl=goalsFor(c.id);
@@ -962,18 +976,17 @@ function vBudget(){
         (b.f==='m'?'<td class="m muted" style="text-align:right">pr. måned →</td>':'<td><input class="amt" data-f="amt" inputmode="decimal" value="'+(b.amt?nf0.format(b.amt):'')+'" placeholder="0" aria-label="Beløb for '+esc(c.name)+'"></td>')+
         '<td><select data-f="f" aria-label="Hyppighed">'+FREQ.map(([v,l])=>'<option value="'+v+'"'+(String(b.f||1)===String(v)?' selected':'')+'>'+l+'</option>').join('')+'</select></td>'+
         '<td><select data-f="s" aria-label="Første måned"'+(b.f==='m'||+b.f===1?' disabled':'')+'>'+MONL.map((l,i)=>'<option value="'+(i+1)+'"'+(+b.s===i+1?' selected':'')+'>'+l+'</option>').join('')+'</select></td>')+
-        MON.map((_,i)=>b.f==='m'&&g.type!=='ignore'&&!gl?'<td class="m mi"><input class="amt mm" data-f="mm" data-i="'+i+'" inputmode="decimal" value="'+((b.m||[])[i]?nf0.format(b.m[i]):'')+'" placeholder="0" aria-label="'+esc(c.name)+' '+MONL[i]+'" style="min-width:64px"></td>':'<td class="m" data-m="'+(i+1)+'"></td>').join('')+(()=>{const F=factFor(c,FB);const bt=Array.from({length:12},(_,i)=>g.type==='ignore'?0:budgetFor(c,i+1,by)).reduce((s,v)=>s+v,0);if(!F||(!F.annual&&!F.sum&&!bt))return '<td class="m"><span class="muted">–</span></td><td></td>';const d=bt-F.annual;const dh=bt-F.helaar;const pct=F.helaar?dh/F.helaar*100:0;const warn=Math.abs(dh)>500&&Math.abs(pct)>10&&g.type!=='ignore';
+        MON.map((_,i)=>b.f==='m'&&g.type!=='ignore'&&!gl?'<td class="m mi"><input class="amt mm" data-f="mm" data-i="'+i+'" inputmode="decimal" value="'+((b.m||[])[i]?nf0.format(b.m[i]):'')+'" placeholder="0" aria-label="'+esc(c.name)+' '+MONL[i]+'" style="min-width:64px"></td>':'<td class="m" data-m="'+(i+1)+'"></td>').join('')+'<td class="m" data-m="y"></td>'+(()=>{const F=factFor(c,FB);const bt=Array.from({length:12},(_,i)=>g.type==='ignore'?0:budgetFor(c,i+1,by)).reduce((s,v)=>s+v,0);if(!F||(!F.annual&&!F.sum&&!bt))return '<td class="m"><span class="muted">–</span></td><td></td>';const d=bt-F.annual;const dh=bt-F.ref;const pct=F.ref?dh/F.ref*100:0;const warn=Math.abs(dh)>500&&Math.abs(pct)>10&&g.type!=='ignore';
           const sub=F.rest&&F.sum?nf0.format(Math.round(F.sum))+' faktisk + '+nf0.format(Math.round(F.rest))+' budget':F.rest&&!F.sum?'kun budget':'faktisk';
-          return '<td class="m has"><button class="linkbtn" type="button" data-act="bfopen" data-id="'+c.id+'" title="Vis '+FB.fy+' pr. måned" style="justify-content:flex-end;width:100%"><span class="num">'+nf0.format(Math.round(F.annual))+'</span></button><div class="muted" style="font-size:11.5px;white-space:nowrap">'+sub+'</div>'+(F.late?'<div class="muted" style="font-size:11.5px;white-space:nowrap">startet '+MONL[F.st-1]+' · helår '+nf0.format(Math.round(F.helaar))+'</div>':'')+'</td>'+
-            '<td style="white-space:nowrap"><span class="num'+(d>=1?' neg':'')+'" title="'+by+' minus '+FB.fy+'">'+(Math.abs(d)<1?'0':(d>0?'+':'')+nf0.format(Math.round(d)))+'</span> '+(warn?'<span class="pill warn" title="Budget '+by+' '+nf0.format(Math.round(bt))+' mod '+FB.fy+' på helår '+nf0.format(Math.round(F.helaar))+'">'+(dh>0?'+':'')+Math.round(pct)+' %</span> ':'')+(g.type!=='ignore'&&!gl?'<button class="btn ghost" type="button" data-act="usefact" data-id="'+c.id+'" style="padding:0 6px;font-size:12.5px" title="Sæt budget til sidste år på helår (hyppigheden beholdes)">Brug</button>':'')+'</td>'})()+
-        '<td class="m" data-m="y"></td>'+
+          return '<td class="m has"><button class="linkbtn" type="button" data-act="bfopen" data-id="'+c.id+'" title="Vis '+FB.fy+' pr. måned" style="justify-content:flex-end;width:100%"><span class="num">'+nf0.format(Math.round(F.annual))+'</span></button><div class="muted" style="font-size:11.5px;white-space:nowrap">'+sub+'</div>'+(F.late&&!F.fx?'<div class="muted" style="font-size:11.5px;white-space:nowrap">startet '+MONL[F.st-1]+' · helår '+nf0.format(Math.round(F.helaar))+'</div>':'')+(g.type!=='ignore'?'<div class="muted" style="font-size:11.5px;white-space:nowrap" title="Det beløb, Brug sætter ind">'+(F.fx?'seneste '+nf0.format(F.fx.amt)+FXL[F.fx.f]:'snit '+nf0.format(Math.round(F.helaar/12))+'/md')+'</div>':'')+'</td>'+
+            '<td style="white-space:nowrap"><span class="num'+(d>=1?' neg':'')+'" title="'+by+' minus '+FB.fy+'">'+(Math.abs(d)<1?'0':(d>0?'+':'')+nf0.format(Math.round(d)))+'</span> '+(warn?'<span class="pill warn" title="Budget '+by+' '+nf0.format(Math.round(bt))+' mod '+(F.fx?'seneste beløb på helår ':FB.fy+' på helår ')+nf0.format(Math.round(F.ref))+'">'+(dh>0?'+':'')+Math.round(pct)+' %</span> ':'')+(g.type!=='ignore'&&!gl?'<button class="btn ghost" type="button" data-act="usefact" data-id="'+c.id+'" style="padding:0 6px;font-size:12.5px" title="'+(F.fx?'Sæt budget til seneste beløb '+nf0.format(F.fx.amt)+FXL[F.fx.f]:'Sæt budget til snit af '+FB.fy+' (hyppigheden beholdes)')+'">Brug</button><button class="btn ghost" type="button" data-act="usedist" data-id="'+c.id+'" style="padding:0 6px;font-size:12.5px" title="Sæt budget pr. måned præcis som '+FB.fy+'">Fordel</button>':'')+'</td>'})()+
         '<td><button class="x" type="button" data-act="delcat" data-id="'+c.id+'" title="Slet post" aria-label="Slet '+esc(c.name)+'">✕</button></td></tr>';
       if(S.ui.bfOpen[c.id]){const F=factFor(c,FB);if(F)h+='<tr class="bfrow"><td colspan="5" class="muted" style="font-size:12.5px;text-align:right">'+FB.fy+' pr. måned <i>(kursiv = budget)</i></td>'+Array.from({length:12},(_,i)=>{const k=FB.fy+'-'+pad(i+1);const j=FB.keys.indexOf(k);return '<td class="m" style="font-size:12px">'+(j>=0?(F.per[j]?nf0.format(Math.round(F.per[j])):''):(F.months[i].a?'<i title="Budget">'+nf0.format(Math.round(F.months[i].a))+'</i>':''))+'</td>'}).join('')+'<td></td><td></td><td></td><td></td></tr>'}
     }
   }
-  if(bRole()){const R=roleSums(bRole(),by);const row=(k,lbl,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td colspan="5">'+lbl+'</td>'+MON.map((_,i)=>'<td class="m has" data-rr="'+k+'-'+(i+1)+'"></td>').join('')+'<td class="m has" data-rr="'+k+'-y"></td><td></td><td></td><td></td></tr>';
+  if(bRole()){const R=roleSums(bRole(),by);const row=(k,lbl,cls)=>'<tr'+(cls?' class="'+cls+'"':'')+'><td colspan="5">'+lbl+'</td>'+MON.map((_,i)=>'<td class="m has" data-rr="'+k+'-'+(i+1)+'"></td>').join('')+'<td class="m has" data-rr="'+k+'-y"></td><td class="m" data-rr="'+k+'-fy"></td><td data-rr="'+k+'-d"></td><td></td></tr>';
     h+=row('posts','Posterne i alt','tot')+row('frame',esc(R.frameName))+row('diff','Forskel (ramme − poster)')+row('saldo','Saldo på kontoen ultimo (overskud føres videre)','tot')}
-  else h+='<tr class="tot"><td colspan="5">Resultat (indtægter − udgifter)</td>'+MON.map((_,i)=>'<td class="m" data-tot="'+(i+1)+'"></td>').join('')+'<td class="m" data-tot="y"></td><td></td><td></td><td></td></tr>';
+  else h+='<tr class="tot"><td colspan="5">Resultat (indtægter − udgifter)</td>'+MON.map((_,i)=>'<td class="m" data-tot="'+(i+1)+'"></td>').join('')+'<td class="m" data-tot="y"></td><td class="m" data-tot="fy"></td><td data-tot="d"></td><td></td></tr>';
   h+='</tbody></table></div><div id="delconfirm"></div>';
   return h;
 }
@@ -1005,6 +1018,11 @@ function roleSums(r,y){const P=planCalc(y);
 function refreshBudgetNumbers(){
   renderXfer();
   const cats=S.settings.cats.filter(inB);const tot=Array(13).fill(0);
+  /* Sidste år i sumrækkerne: faktisk + budget for manglende måneder (samme tal som ved hver post) og forskellen i kr. */
+  const FBr=factBase(S.ui.budgetYear);const fyC={};const fyOf=c=>{if(!(c.id in fyC)){const F=factFor(c,FBr);fyC[c.id]=F?F.annual:0}return fyC[c.id]};
+  const putFy=(sf,sd,fy,bud)=>{const a=document.querySelector(sf),b=document.querySelector(sd);const d=bud-fy;
+    if(a){a.textContent=nf0.format(Math.round(fy));a.classList.add('has')}
+    if(b){b.innerHTML='<span class="num" title="'+S.ui.budgetYear+' minus '+FBr.fy+'">'+(Math.abs(d)<1?'0':(d>0?'+':'')+nf0.format(Math.round(d)))+'</span>'}};
   for(const c of cats){
     const tr=document.querySelector('tr[data-cat="'+c.id+'"]');const t=G(c.g).type;let y=0;
     for(let m=1;m<=12;m++){const v=t==='ignore'?0:budgetFor(c,m);y+=v;const td=tr&&tr.querySelector('td[data-m="'+m+'"]');if(td){td.textContent=v?nf0.format(v):'';td.classList.toggle('has',!!v)}
@@ -1012,12 +1030,14 @@ function refreshBudgetNumbers(){
     if(tr){const td=tr.querySelector('td[data-m="y"]');td.textContent=y?nf0.format(y):'';td.classList.toggle('has',!!y)}
   }
   for(const g of grp()){let gy=0;for(let m=1;m<=12;m++){const v=cats.filter(c=>c.g===g.id).reduce((s,c)=>s+(g.type==='ignore'?0:budgetFor(c,m)),0);gy+=v;const td=document.querySelector('td[data-gt="'+g.id+'-'+m+'"]');if(td){td.textContent=v?nf0.format(v):'';td.classList.toggle('has',!!v)}}
-    const td=document.querySelector('td[data-gt="'+g.id+'-y"]');if(td){td.textContent=gy?nf0.format(gy):'';td.classList.toggle('has',!!gy)}}
+    const td=document.querySelector('td[data-gt="'+g.id+'-y"]');if(td){td.textContent=gy?nf0.format(gy):'';td.classList.toggle('has',!!gy)}
+    if(FBr.n&&g.type!=='ignore'){const gf=cats.filter(c=>c.g===g.id).reduce((s,c)=>s+fyOf(c),0);putFy('td[data-gt="'+g.id+'-fy"]','td[data-gt="'+g.id+'-d"]',gf,gy)}}
   let ty=0;for(let m=1;m<=12;m++){ty+=tot[m];const td=document.querySelector('td[data-tot="'+m+'"]');if(td){td.textContent=nf0.format(tot[m]);td.className='m has '+(tot[m]<0?'neg':'')}}
   const td=document.querySelector('td[data-tot="y"]');if(td){td.textContent=nf0.format(ty);td.className='m has '+(ty<0?'neg':'')}
+  if(FBr.n){const fr=cats.reduce((s,c)=>{const t=G(c.g).type;return s+(t==='income'?fyOf(c):t==='expense'?-fyOf(c):0)},0);putFy('td[data-tot="fy"]','td[data-tot="d"]',fr,ty)}
   const r=bRole();if(r){const R=roleSums(r,S.ui.budgetYear);const sum=a=>a.reduce((s,v)=>s+v,0);
     const put=(k,arr,y,neg)=>{arr.forEach((v,i)=>{const c=document.querySelector('td[data-rr="'+k+'-'+(i+1)+'"]');if(c){c.textContent=nf0.format(Math.round(v));c.className='m has '+(neg&&v<0?'neg':'')}});const c=document.querySelector('td[data-rr="'+k+'-y"]');if(c){c.textContent=y==null?'':nf0.format(Math.round(y));c.className='m has '+(neg&&y<0?'neg':'')}};
-    put('posts',R.posts,sum(R.posts));put('frame',R.frame,sum(R.frame));const d=R.frame.map((v,i)=>v-R.posts[i]);put('diff',d,sum(d),1);put('saldo',R.saldo,R.saldo[11],1);
+    put('posts',R.posts,sum(R.posts));if(FBr.n)putFy('td[data-rr="posts-fy"]','td[data-rr="posts-d"]',cats.filter(c=>G(c.g).type==='expense').reduce((s,c)=>s+fyOf(c),0),sum(R.posts));put('frame',R.frame,sum(R.frame));const d=R.frame.map((v,i)=>v-R.posts[i]);put('diff',d,sum(d),1);put('saldo',R.saldo,R.saldo[11],1);
     const msg=document.getElementById('rrmsg');if(msg){const neg=R.saldo.map((v,i)=>v<0?MONL[i]:null).filter(Boolean);
       msg.innerHTML=neg.length?'<div class="callout bad"><p><b>Kontoen går i minus i '+neg.join(', ')+'.</b> Posterne fylder '+kr(sum(R.posts))+' på året, rammen er '+kr(sum(R.frame))+'. '+(sum(d)<0?'Der mangler '+kr(-sum(d))+' på året: sænk posterne eller hæv rammen under Fordeling.':'Over året går det op, men pengene kommer for sent. Skriv en startsaldo eller flyt en post til en senere måned.')+'</p></div>':'<div class="callout ok"><p><b>Det går op hele året.</b> Saldo ved årets slutning: '+kr(R.saldo[11])+'</p></div>'}}
 }
@@ -1961,9 +1981,15 @@ document.addEventListener('click',e=>{
     case 'bfopen':{S.ui.bfOpen=S.ui.bfOpen||{};S.ui.bfOpen[a.dataset.id]=!S.ui.bfOpen[a.dataset.id];renderAll(true);break}
     case 'usefact':case 'usefactall':{const by=S.ui.budgetYear;const FB=factBase(by);const ys=S.settings.years=S.settings.years||{};S.ui.budUndo={y:by,data:clone(ys[by]||null)};let n=0;
       const list=act==='usefact'?[catById(a.dataset.id)].filter(Boolean):S.settings.cats.filter(c=>G(c.g).type!=='ignore'&&!goalsFor(c.id));
-      for(const c of list){const F=factFor(c,FB);if(!F)continue;const bt=Array.from({length:12},(_,i)=>budgetFor(c,i+1,by)).reduce((s,v)=>s+v,0);const d=bt-F.helaar;
-        if(act==='usefactall'&&!(Math.abs(d)>500&&F.helaar&&Math.abs(d/F.helaar)>0.1))continue;const b=editBud(c);const fq=(b.f==='m'||!(+b.f>1))?1:+b.f;if(fq===1){b.f=1;delete b.m}b.amt=Math.max(0,Math.round(F.helaar*fq/12/50)*50);n++}
-      markDirty('settings');renderAll(true);toast(n?n+(n===1?' post':' poster')+' sat til sidste år på helår · tryk Fortryd for at rulle tilbage':'Ingen poster afviger mere end 10 %');break}
+      for(const c of list){const F=factFor(c,FB);if(!F)continue;const bt=Array.from({length:12},(_,i)=>budgetFor(c,i+1,by)).reduce((s,v)=>s+v,0);const d=bt-F.ref;
+        if(act==='usefactall'&&!(Math.abs(d)>500&&F.ref&&Math.abs(d/F.ref)>0.1))continue;const b=editBud(c);
+        if(F.fx){b.f=F.fx.f;b.amt=F.fx.amt;if(F.fx.f>1)b.s=F.fx.s;delete b.m}
+        else{const fq=(b.f==='m'||!(+b.f>1))?1:+b.f;if(fq===1){b.f=1;delete b.m}b.amt=Math.max(0,Math.round(F.helaar*fq/12/50)*50)}n++}
+      markDirty('settings');renderAll(true);toast(n?n+(n===1?' post':' poster')+' sat til seneste beløb (faste) eller snit (varierende) · tryk Fortryd for at rulle tilbage':'Ingen poster afviger mere end 10 %');break}
+    case 'usedist':{const by=S.ui.budgetYear;const FB=factBase(by);const c=catById(a.dataset.id);const F=c&&factFor(c,FB);if(!F)break;
+      const ys=S.settings.years=S.settings.years||{};S.ui.budUndo={y:by,data:clone(ys[by]||null)};
+      const b=editBud(c);b.f='m';b.m=F.months.map(x=>Math.max(0,Math.round(x.a)));
+      markDirty('settings');renderAll(true);toast(c.name+' fordelt pr. måned som '+FB.fy+' · tryk Fortryd for at rulle tilbage');break}
     case 'budundo':{const u=S.ui.budUndo;if(u){const ys=S.settings.years=S.settings.years||{};if(u.data)ys[u.y]=u.data;else delete ys[u.y];S.ui.budUndo=null;markDirty('settings');renderAll(true);toast('Budgettet er sat tilbage')}break}
     case 'gtoggle':{S.ui.gOpen=S.ui.gOpen||{};S.ui.gOpen[a.dataset.g]=!S.ui.gOpen[a.dataset.g];renderAll(true);break}
     case 'delgoal':{S.settings.goals=(S.settings.goals||[]).filter(g=>g.id!==a.dataset.g);markDirty('settings');renderAll(true);toast('Målet er slettet');break}
