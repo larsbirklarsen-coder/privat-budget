@@ -20,9 +20,9 @@ Lars tænker som i sine Excel-ark, og appen ombygges trinvis til tre dele:
 
 Trin:
 1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen. Lån kan vælges fra i Simulering (`settings.sim.hide`): de er så helt ude af beregningen i både Nu og Simulering, men ikke andre steder.
-2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`). Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side.
+2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`). Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side (første punkt i `GROUPS`).
 3. ✅ Overblik er skrivebeskyttet: `roify()` gør felter til tekst og fjerner knapper, der ændrer data (kun handlinger i `RO_OK` bliver), og viser et link til Stamdata. Samme side med felter ligger under Stamdata med id'et `e_<side>` (`EDIT_OF`), og `renderAll` bruger samme view-funktion.
-   - Overblik: Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.
+   - Overblik: Pengestrøm (første side, `vPenge()`: Nemkonto ind → Budget/Mad/Diverse/Opsparing → tilovers → afdrag, plus hvad der kan flyttes fra Budgetkontoen = laveste saldo i året; tal fra `planCalc` og `gpCalc`; kort pr. måned på mobil), Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.
    - Stamdata: Budget, Fordeling, Opsparingsmål, Lån og bilsalg, Gældfri-plan, Løn og skat, Saldo og konti, Transaktioner, Kategorier og regler, Import og konto.
    - Simulering: Simulering.
    - En ny side skal i `GROUPS`. Er den en resultatside med felter, så kommer den i `RO_TABS` og får en `e_`-udgave i Stamdata.

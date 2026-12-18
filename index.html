@@ -207,6 +207,9 @@ tr.ovdetail td{padding:0;background:var(--surface-2)}
 .done .big{font-size:44px;line-height:1;color:var(--pos)}
 #toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;max-width:calc(100% - 32px);font-size:14px;box-shadow:var(--shadow)}
 .kbd{font-family:var(--f-num);font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
+.pscards{display:none}.pst td.m{white-space:nowrap}.pst tr.sum td{font-weight:700;border-top:2px solid var(--line)}.pst tr.opt td{color:var(--muted);font-style:italic}
+.pscard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}.pscard h3{margin:0 0 6px;font-size:15px}.pscard .l{display:flex;justify-content:space-between;gap:10px;padding:2px 0;font-size:14px}.pscard .l b,.pscard .l span:last-child{font-family:var(--f-num)}.pscard .l.sum{border-top:1px solid var(--line);margin-top:4px;padding-top:5px;font-weight:700}.pscard .l.sub{color:var(--muted);font-size:13px;padding-left:10px}
+@media(max-width:600px){.pstwrap{display:none}.pscards{display:flex;flex-direction:column;gap:10px}}
 @media (max-width:560px){.merchant,.amount{font-size:21px}.ctop{flex-direction:column}.amount{text-align:left}.kpi .v{font-size:19px}}
 
 /* ---------- Telefon ---------- */
@@ -649,7 +652,7 @@ function renderAll(keepScroll){
   if(S.ui.tab==='mere')S.ui.tab='oversigt';
   {const g=TABGROUP[S.ui.tab];if(g){S.ui.lastSub=S.ui.lastSub||{};S.ui.lastSub[g]=S.ui.tab}}
   renderBanner();renderHeader();
-  const base=S.ui.tab.replace(/^e_/,'');const v={oversigt:vOversigt,plan:vPlan,mere:vMere,ops:vOps,likviditet:vLikviditet,budget:vBudget,fordeling:vFordeling,laan:vLaan,sim:vSim,skat:vSkat,trans:vTrans,regler:vRegler,import:vImport}[base]||vOversigt;
+  const base=S.ui.tab.replace(/^e_/,'');const v={penge:vPenge,oversigt:vOversigt,plan:vPlan,mere:vMere,ops:vOps,likviditet:vLikviditet,budget:vBudget,fordeling:vFordeling,laan:vLaan,sim:vSim,skat:vSkat,trans:vTrans,regler:vRegler,import:vImport}[base]||vOversigt;
   $('#main').classList.toggle('full',S.ui.tab==='budget');
   $('#main').innerHTML=subSeg()+(S.ui.tab==='oversigt'&&!S.ui.ovRole?vStatus():'')+v();
   if(S.ui.tab==='budget')bindBudget();
@@ -859,6 +862,55 @@ function vKontrol(P){
   h+='<div class="tablewrap" style="margin-top:12px"><table><thead><tr><th>Konto</th><th class="r">Planlagt ind</th><th class="r">Faktisk ind fra egne konti</th><th class="r">Forskel</th></tr></thead><tbody>'+
     Object.keys(plan).map(r=>{const no=roleAcc(r);const act=no?list.filter(t=>t.acc===no&&t.a>0).reduce((s,t)=>s+t.a,0):0;const d=act-plan[r];
       return '<tr><td>'+ROLE(r)[1]+' <span class="muted">· '+(no?esc(accName(no)):'ingen konto')+'</span></td><td class="r num">'+kr(plan[r])+'</td><td class="r num">'+(no?kr(act):'–')+'</td><td class="r num '+(d<-1?'neg':'')+'">'+(no?kr(d):'–')+'</td></tr>'}).join('')+'</tbody></table></div></div>';
+  return h;
+}
+
+/* ---------- Pengestrøm: Nemkonto ind → konti → tilovers → afdrag (kun visning, tal fra Fordeling og Gældfri-planen) ---------- */
+function vPenge(){
+  const y=S.ui.budgetYear,ys=yearList();const P=planCalc(y);const plan=planFor(y);const st=S.settings;
+  const sum=a=>a.reduce((s,v)=>s+v,0),R0=v=>Math.round(v);
+  const T=Array(12).fill(P.T);const left=P.inc.map((v,i)=>v-P.T-P.mad[i]-P.div[i]-P.save[i]-P.lon[i]);
+  const ex=P.gy.extra,canUse=left.map((v,i)=>v+ex[i]);
+  // afdrag pr. lån i året fra Gældfri-planen
+  const hasGp=!!(st.gplan&&(st.loans||[]).some(l=>l.bal!=null&&l.bal!==''));const per={};
+  if(hasGp){if(!S._gpc)S._gpc=gpCalc();for(const r of S._gpc.rows){if(+r.ym.slice(0,4)!==y)continue;const i=mNum(r.ym)-1;for(const [id,v] of Object.entries(r.pays)){if(v<0.5)continue;(per[id]=per[id]||Array(12).fill(0))[i]+=v}}}
+  const loanRows=Object.entries(per).map(([id,a])=>[((st.loans||[]).find(l=>l.id===id)||{}).name||'Lån',a]);
+  const pays=Array.from({length:12},(_,i)=>loanRows.reduce((s,r)=>s+r[1][i],0));
+  // Budgetkontoen: laveste saldo i året = det, der kan flyttes i januar uden at kontoen går i minus
+  const hasStart=plan.start!=null&&plan.start!=='';const free=Math.max(0,Math.floor(P.low.v/100)*100);
+  const bno=roleAcc('budget'),bs=bno?accSaldo(bno):null;
+  const lonTot=P.lon.some(Boolean);
+  const lines=[
+    ['in','Løn m.m. ind på Nemkontoen',P.inc],
+    ['out','Til Budgetkontoen (faste udgifter)',T],
+    ['out','Til Madkontoen',P.mad],
+    ['out','Til Diversekontoen',P.div],
+    ['out','Til Opsparing (ferie, jul og andre mål)',P.save]].concat(lonTot?[['out','Betales direkte fra Nemkontoen',P.lon]]:[]).concat([
+    ['sum','= Tilovers på Nemkontoen',left]]).concat(ex.some(Boolean)?[['in','Bilsalg, fritvalg og engangsbeløb',ex],['sum','= Kan bruges til afdrag',canUse]]:[]).concat(hasGp&&pays.some(Boolean)?[['pay','Gældfri-planen afdrager',pays]].concat(loanRows.map(r=>['sub','· '+r[0],r[1]])):[]);
+  const sign=(k,v)=>(k==='out'||k==='pay'||k==='sub'?-v:v)+0;
+  const cell=(k,v)=>'<td class="m has '+(sign(k,v)<-0.5&&(k==='sum')?'neg':'')+'">'+(Math.abs(v)>=0.5?nf0.format(R0(sign(k,v))):'')+'</td>';
+  let h='<div class="row spread" style="align-items:flex-end"><div><h1>Pengestrøm '+y+'</h1><p class="sub">Hvad der kommer ind på Nemkontoen, hvad der trækkes til Budget, Mad, Diverse og Opsparing, hvad der er tilovers, og hvad der kan bruges til afdrag. Tallene kommer fra Stamdata → Fordeling og Gældfri-planen.</p></div>'+
+    '<div class="seg">'+ys.map(v=>'<button type="button" data-act="byear" data-y="'+v+'" aria-pressed="'+(v===y)+'">'+v+'</button>').join('')+'</div></div>';
+  h+='<div class="kpis">'+kpi('Ind pr. md.',kr(R0(sum(P.inc)/12)),'Snit for '+y)+kpi('Træk til Budget, Mad, Diverse',kr(R0((12*P.T+sum(P.mad)+sum(P.div))/12)),'Snit pr. md.')+kpi('Til Opsparing',kr(R0(sum(P.save)/12)),'Snit pr. md. til målene')+
+    kpi('Tilovers til afdrag',kr(R0(sum(left)/12)),'Snit pr. md. · '+kr(R0(sum(left)))+' på året',sum(left)<0?'neg':'pos')+(hasStart?kpi('Kan flyttes fra Budgetkontoen',kr(free),'Én gang i januar',free>0?'pos':''):'')+'</div>';
+  if(sum(left)<0)h+='<div class="callout bad"><p><b>Der går mere ud, end der kommer ind.</b> Sænk et af trækkene under Stamdata → Fordeling.</p></div>';
+  // tabel (pc)
+  h+='<div class="tablewrap pstwrap"><table class="xfer pst"><thead><tr><th>Post</th>'+MON.map(m=>'<th class="r">'+m+'</th>').join('')+'<th class="r">Året</th></tr></thead><tbody>'+
+    lines.map(([k,n,a])=>'<tr class="'+(k==='sum'?'sum':'')+'"><td'+(k==='sub'?' class="muted" style="padding-left:14px"':'')+'>'+(k==='out'||k==='pay'?'− ':k==='in'&&n.indexOf('Løn')!==0?'+ ':'')+esc(n)+'</td>'+a.map(v=>cell(k,v)).join('')+'<td class="m has"><b>'+(Math.abs(sum(a))>=0.5?nf0.format(R0(sign(k,sum(a)))):'')+'</b></td></tr>').join('')+
+    (hasStart?'<tr class="opt"><td>Mulighed: flyt fra Budgetkontoen</td><td class="m has">'+(free?nf0.format(free):'')+'</td>'+'<td class="m"></td>'.repeat(11)+'<td class="m has">'+(free?nf0.format(free):'')+'</td></tr>':'')+
+    '</tbody></table></div>';
+  // kort (mobil)
+  h+='<div class="pscards">'+Array.from({length:12},(_,i)=>'<div class="pscard"><h3>'+MONL[i].replace(/^./,c=>c.toUpperCase())+' '+y+'</h3>'+
+    lines.filter(([k,,a])=>Math.abs(a[i])>=0.5||k==='sum').map(([k,n,a])=>'<div class="l'+(k==='sum'?' sum':k==='sub'?' sub':'')+'"><span>'+esc(n.replace(/^= /,''))+'</span><span class="'+(k==='sum'&&a[i]<-0.5?'neg':'')+'">'+nf0.format(R0(sign(k,a[i])))+'</span></div>').join('')+
+    (i===0&&hasStart&&free?'<div class="l sub"><span>Mulighed: flyt fra Budgetkontoen</span><span>'+nf0.format(free)+'</span></div>':'')+'</div>').join('')+'</div>';
+  // Budgetkontoen
+  h+='<section class="panel"><h2>Kan noget fra Budgetkontoen bruges til afdrag?</h2>'+
+    (hasStart?'<p>Budgetkontoen starter '+y+' med <b>'+kr(+plan.start||0)+'</b> og får <b>'+kr(P.T)+'</b> hver måned. Den laveste saldo i løbet af året er <b>'+kr(P.low.v)+'</b> i '+MONL[P.low.i]+'. '+(free>0?'Det betyder, at du kan flytte <b>'+kr(free)+'</b> fra Budgetkontoen til afdrag i januar, og kontoen stadig aldrig går i minus. Til gengæld står den på 0 kr. i '+MONL[P.low.i]+', så der er ingen luft til uforudsete regninger.':'Der er ikke noget, der kan flyttes, uden at kontoen går i minus.')+'</p>'
+      :'<p class="callout warn">Skriv saldoen på Budgetkontoen 1. januar '+y+' under <button class="btn ghost" style="padding:0 4px" type="button" data-act="tab" data-tab="e_fordeling">Stamdata → Fordeling ›</button>, så kan siden regne ud, hvad der kan flyttes.</p>')+
+    (bs?'<p class="muted">Saldo i dag ifølge seneste import: '+kr(bs.s)+' ('+bs.d.split('-').reverse().join('-')+').</p>':'')+
+    (P.buf>0?'<p>Overførslen er også sat, så der er <b>'+kr(P.buf)+'</b> tilovers ved årets udgang ("Ekstra til overs for året"). Sætter du det til 0, bliver overførslen ca. <b>'+kr(Math.ceil(P.buf/12/100)*100)+'</b> mindre pr. md., og de penge bliver i stedet tilovers på Nemkontoen til afdrag.</p>':'')+
+    '<p class="muted" style="font-size:13px">Pengene er kun "væk", når du selv flytter dem i netbanken. Vil du bruge dem, så skriv beløbet som engangsbeløb under Stamdata → Gældfri-plan, så planen regner med dem.</p></section>';
+  if(hasGp)h+='<p class="muted" style="font-size:13px">Gældfri-planen regner sit overskud ud fra budgettet måned for måned, så afdraget kan afvige lidt fra linjen "Tilovers". Se detaljerne under Overblik → Gældfri-plan.</p>';
   return h;
 }
 
@@ -1545,11 +1597,11 @@ function gpMove(id,d){const o=gpObj().order;const i=o.indexOf(id),j=i+d;if(i<0||
 
 /* ---------- Navigation og overblik ---------- */
 /* Tre dele: Overblik (resultater), Stamdata (al indtastning), Simulering. Topmenuens data-tab er gruppens første side. */
-const GROUPS={oversigt:[['oversigt','Budget mod forbrug'],['likviditet','Likviditet'],['ops','Opsparing'],['plan','Gældfri-plan'],['fordeling','Fordeling']],budget:[['budget','Budget'],['e_fordeling','Fordeling'],['e_ops','Opsparingsmål'],['laan','Lån og bilsalg'],['e_plan','Gældfri-plan'],['skat','Løn og skat'],['e_likviditet','Saldo og konti'],['trans','Transaktioner'],['regler','Kategorier og regler'],['import','Import og konto']],sim:[['sim','Simulering']]};
+const GROUPS={oversigt:[['penge','Pengestrøm'],['oversigt','Budget mod forbrug'],['likviditet','Likviditet'],['ops','Opsparing'],['plan','Gældfri-plan'],['fordeling','Fordeling']],budget:[['budget','Budget'],['e_fordeling','Fordeling'],['e_ops','Opsparingsmål'],['laan','Lån og bilsalg'],['e_plan','Gældfri-plan'],['skat','Løn og skat'],['e_likviditet','Saldo og konti'],['trans','Transaktioner'],['regler','Kategorier og regler'],['import','Import og konto']],sim:[['sim','Simulering']]};
 const TABGROUP={};for(const g in GROUPS)for(const [t] of GROUPS[g])TABGROUP[t]=g;TABGROUP.mere='oversigt';
 /* Overblik viser kun resultater: felter vises som tekst, og knapper der ændrer data fjernes. Samme side med felter ligger under Stamdata (e_…). */
-const RO_TABS=new Set(['oversigt','likviditet','ops','plan','fordeling']);
-const EDIT_OF={fordeling:'e_fordeling',ops:'e_ops',plan:'e_plan',likviditet:'e_likviditet'};
+const RO_TABS=new Set(['penge','oversigt','likviditet','ops','plan','fordeling']);
+const EDIT_OF={penge:'e_fordeling',fordeling:'e_fordeling',ops:'e_ops',plan:'e_plan',likviditet:'e_likviditet'};
 const RO_OK=new Set(['tab','ytd','ovrole','ovcollall','ovtoggle','ovgrp','byear','liqplan','gtoggle','openkat','bcollall','mprev','mnext']);
 function roify(root){
   root.querySelectorAll('input,select,textarea').forEach(el=>{
@@ -2080,7 +2132,7 @@ function undo(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const tab=e.target.closest('#tabs button');if(tab){const g=tab.dataset.tab;S.ui.tab=TABGROUP[S.ui.tab]===g?g:((S.ui.lastSub||{})[g]||g);renderAll();window.scrollTo(0,0);return}
+  const tab=e.target.closest('#tabs button');if(tab){const g=tab.dataset.tab;const first=(GROUPS[g]&&GROUPS[g][0][0])||g;S.ui.tab=TABGROUP[S.ui.tab]===g?first:((S.ui.lastSub||{})[g]||first);renderAll();window.scrollTo(0,0);return}
   const p=e.target.closest('[data-pick]');if(p){pick(p.dataset.pick);return}
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   switch(act){
