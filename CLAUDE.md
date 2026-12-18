@@ -12,6 +12,17 @@ Svar på dansk.
 - Data ligger i Supabase-projektet `privat-budget`, i tabellen `budget_docs`, med RLS pr. bruger (`db/01_schema.sql`). Login sker med mail og adgangskode.
 - `.github/workflows/keepalive.yml` holder Supabase-projektet vågent.
 
+## Ny opbygning (besluttet 2026-12-18)
+Lars tænker som i sine Excel-ark, og appen ombygges trinvis til tre dele:
+- **Overblik:** kun beregninger og resultater, ingen indtastningsfelter.
+- **Stamdata:** al indtastning (budgettal, lån, løn og skat, opsparingsmål, kategorier og regler, import).
+- **Simulering:** udvalgte tal som "Nu" (stamdata) og "Simulering" side om side med forskel. Ændrer intet før "Gem som plan".
+
+Trin:
+1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen.
+2. Del menuen i Overblik, Stamdata og Simulering, og flyt de nuværende sider derind.
+3. Flyt indtastningsfelter ud af resultatsiderne og over i Stamdata.
+
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
 - Appen skal virke på mobilen og kunne lægges på hjemmeskærmen på iPhone. Brug ikke magic link.
