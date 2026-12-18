@@ -79,6 +79,9 @@ h2{font-size:17px;margin:0;letter-spacing:-.01em}
 
 .acctabs{align-self:flex-start;flex-wrap:wrap;max-width:100%}
 .acctabs button{padding:8px 14px}
+.subnav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px;-webkit-overflow-scrolling:touch}.subnav::-webkit-scrollbar{display:none}
+.subnav button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;white-space:nowrap;color:var(--muted);font-weight:500;flex:0 0 auto}
+.subnav button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 table.xfer td.m{font-family:var(--f-num);font-size:12.5px;text-align:right}
 table.xfer td,table.xfer th{padding:4px 6px}
 table.xfer td:first-child{min-width:150px;white-space:nowrap}
@@ -287,11 +290,8 @@ main.wrap.full{max-width:none}
   </div>
   <nav class="tabs wrap" id="tabs" role="tablist">
     <button type="button" role="tab" data-tab="oversigt">Overblik</button>
-    <button type="button" role="tab" data-tab="plan">Gæld</button>
-    <button type="button" role="tab" data-tab="budget">Budget</button>
-    <button type="button" role="tab" data-tab="ops">Opsparing</button>
-    <button type="button" role="tab" data-tab="skat">Løn</button>
-    <button type="button" role="tab" data-tab="mere">Mere</button>
+    <button type="button" role="tab" data-tab="budget">Stamdata</button>
+    <button type="button" role="tab" data-tab="sim">Simulering</button>
   </nav>
 </header>
 <div id="banner"></div>
@@ -645,13 +645,16 @@ function renderAll(keepScroll){
   if(S.loaded&&!S.demo&&!S._repaired){S._repaired=1;if(repairOutside())toast('Overførsler til lån og klassekasser tæller nu som udgifter')}
   const y=window.scrollY;
   const fk=focusKey(document.activeElement);
+  if(S.ui.tab==='mere')S.ui.tab='oversigt';
+  {const g=TABGROUP[S.ui.tab];if(g){S.ui.lastSub=S.ui.lastSub||{};S.ui.lastSub[g]=S.ui.tab}}
   renderBanner();renderHeader();
   const v={oversigt:vOversigt,plan:vPlan,mere:vMere,ops:vOps,likviditet:vLikviditet,budget:vBudget,fordeling:vFordeling,laan:vLaan,sim:vSim,skat:vSkat,trans:vTrans,regler:vRegler,import:vImport}[S.ui.tab]||vOversigt;
   $('#main').classList.toggle('full',S.ui.tab==='budget');
-  $('#main').innerHTML=(S.ui.tab==='oversigt'&&!S.ui.ovRole?vStatus():'')+subSeg()+v();
+  $('#main').innerHTML=subSeg()+(S.ui.tab==='oversigt'&&!S.ui.ovRole?vStatus():'')+v();
   if(S.ui.tab==='budget')bindBudget();
   if(S.ui.tab==='import')bindImport();
   if(S.ui.tab==='ops')bindOps();
+  {const sn=document.querySelector('#main .subnav'),ab=sn&&sn.querySelector('[aria-pressed="true"]');if(ab)sn.scrollLeft=Math.max(0,ab.offsetLeft-sn.offsetLeft-16)}
   if(keepScroll)window.scrollTo(0,y);
   if(fk)restoreFocus(fk);
 }
@@ -1534,9 +1537,10 @@ function vPlan(){
 function gpMove(id,d){const o=gpObj().order;const i=o.indexOf(id),j=i+d;if(i<0||j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];markDirty('settings');renderAll(true)}
 
 /* ---------- Navigation og overblik ---------- */
-const GROUPS={plan:[['sim','Simulering'],['plan','Gældfri-plan'],['laan','Lån og bilsalg']],mere:[['trans','Transaktioner'],['likviditet','Likviditet'],['fordeling','Fordeling'],['regler','Regler'],['import','Import']]};
-const TABGROUP={sim:'plan',plan:'plan',laan:'plan',trans:'mere',likviditet:'mere',fordeling:'mere',regler:'mere',import:'mere'};
-function subSeg(){const g=TABGROUP[S.ui.tab];if(!g)return '';return '<div class="seg acctabs" role="group" aria-label="Undermenu">'+GROUPS[g].map(([t,n])=>'<button type="button" data-act="tab" data-tab="'+t+'" aria-pressed="'+(S.ui.tab===t)+'">'+n+'</button>').join('')+'</div>'}
+/* Tre dele: Overblik (resultater), Stamdata (al indtastning), Simulering. Topmenuens data-tab er gruppens første side. */
+const GROUPS={oversigt:[['oversigt','Budget mod forbrug'],['likviditet','Likviditet'],['ops','Opsparing'],['plan','Gældfri-plan'],['fordeling','Fordeling']],budget:[['budget','Budget'],['laan','Lån og bilsalg'],['skat','Løn og skat'],['trans','Transaktioner'],['regler','Kategorier og regler'],['import','Import og konto']],sim:[['sim','Simulering']]};
+const TABGROUP={};for(const g in GROUPS)for(const [t] of GROUPS[g])TABGROUP[t]=g;TABGROUP.mere='oversigt';
+function subSeg(){const g=TABGROUP[S.ui.tab];if(!g||!GROUPS[g]||GROUPS[g].length<2)return '';return '<div class="subnav" role="group" aria-label="Undermenu">'+GROUPS[g].map(([t,n])=>'<button type="button" data-act="tab" data-tab="'+t+'" aria-pressed="'+(S.ui.tab===t)+'">'+n+'</button>').join('')+'</div>'}
 function vMere(){const it=[['trans','Transaktioner','Alle bankposter – søg og ret kategori'],['likviditet','Likviditet','Saldoen 12 måneder frem'],['fordeling','Fordeling','Lønnen fordelt på konti og opsparingsmål'],['regler','Kategorier og regler','Hvordan bankposterne sorteres'],['import','Import og konto','Bankfil fra Nykredit (pc), eksport og log ud']];
   return '<div><h1>Mere</h1></div><div class="kpis">'+it.map(([t,n,d])=>'<button type="button" class="kpi" style="text-align:left;cursor:pointer" data-act="tab" data-tab="'+t+'"><span class="v" style="font-family:var(--f-ui);font-size:18px">'+n+' ›</span><span class="s">'+d+'</span></button>').join('')+'</div>'}
 const taxSig=()=>{const t=S.settings.tax;return t?JSON.stringify(t.persons.map(p=>{const o=Object.assign({},p);delete o.slipNetto;delete o.name;delete o.closed;return o})):''};
@@ -2051,7 +2055,7 @@ function undo(){
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
-  const tab=e.target.closest('#tabs button');if(tab){S.ui.tab=tab.dataset.tab;renderAll();window.scrollTo(0,0);return}
+  const tab=e.target.closest('#tabs button');if(tab){const g=tab.dataset.tab;S.ui.tab=TABGROUP[S.ui.tab]===g?g:((S.ui.lastSub||{})[g]||g);renderAll();window.scrollTo(0,0);return}
   const p=e.target.closest('[data-pick]');if(p){pick(p.dataset.pick);return}
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   switch(act){

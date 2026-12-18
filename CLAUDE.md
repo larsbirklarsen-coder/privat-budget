@@ -20,7 +20,11 @@ Lars tænker som i sine Excel-ark, og appen ombygges trinvis til tre dele:
 
 Trin:
 1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen.
-2. Del menuen i Overblik, Stamdata og Simulering, og flyt de nuværende sider derind.
+2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`).
+   - Overblik: Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.
+   - Stamdata: Budget, Lån og bilsalg, Løn og skat, Transaktioner, Kategorier og regler, Import og konto.
+   - Simulering: Simulering.
+   - Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side.
 3. Flyt indtastningsfelter ud af resultatsiderne og over i Stamdata.
 
 ## Regler
