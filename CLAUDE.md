@@ -19,7 +19,7 @@ Lars tænker som i sine Excel-ark, og appen ombygges trinvis til tre dele:
 - **Simulering:** udvalgte tal som "Nu" (stamdata) og "Simulering" side om side med forskel. Ændrer intet før "Gem som plan".
 
 Trin:
-1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen.
+1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen. Lån kan vælges fra i Simulering (`settings.sim.hide`): de er så helt ude af beregningen i både Nu og Simulering, men ikke andre steder.
 2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`). Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side.
 3. ✅ Overblik er skrivebeskyttet: `roify()` gør felter til tekst og fjerner knapper, der ændrer data (kun handlinger i `RO_OK` bliver), og viser et link til Stamdata. Samme side med felter ligger under Stamdata med id'et `e_<side>` (`EDIT_OF`), og `renderAll` bruger samme view-funktion.
    - Overblik: Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.

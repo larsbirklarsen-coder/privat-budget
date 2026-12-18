@@ -1237,7 +1237,9 @@ function vLaan(){
 /* ---------- Simulering ---------- */
 /* "Nu" er stamdata fra Lån og bilsalg. Simuleringen lægger sine egne tal ovenpå (settings.sim) og ændrer intet,
    før der trykkes Gem som plan. Et tomt felt i simuleringen betyder: samme som nu. */
-function simObj(){const st=S.settings;st.sim=st.sim||{};st.sim.loans=st.sim.loans||{};return st.sim}
+function simObj(){const st=S.settings;st.sim=st.sim||{};st.sim.loans=st.sim.loans||{};st.sim.hide=st.sim.hide||[];return st.sim}
+/* lån der er valgt fra i simuleringen er helt ude af beregningen (både Nu og Simulering) */
+const simIn=l=>!simObj().hide.includes(l.id);
 const simHas=v=>v!=null&&v!=='';
 function simBuild(){const sm=simObj();const po=payoffObj();const loans=S.settings.loans||[];
   const po2=Object.assign({},po);for(const k of ['price','saleCost','month'])if(simHas(sm[k]))po2[k]=sm[k];
@@ -1251,16 +1253,19 @@ function simSum(P,loans,po){let lumps=0;for(const l of loans)for(const x of (l.l
   const int=ok.reduce((s,r)=>s+(isFinite(r.intAfter)?r.intAfter:0),0);
   const ends=ok.map(r=>r.status==='done'?r.endBefore:r.endAfter);const free=ends.length&&ends.every(Boolean)?ends.slice().sort().pop():null;
   const rest=ok.reduce((s,r)=>s+(r.rest||0),0);return {lumps,rest,net:P.left-lumps-rest,int,free,freed:P.freedBud+P.freedLon}}
-function simDirty(){const sm=simObj();return ['price','saleCost','month'].some(k=>simHas(sm[k]))||Object.values(sm.loans).some(o=>['rate','extra','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
+function simDirty(){const sm=simObj();const inc=new Set((S.settings.loans||[]).filter(simIn).map(l=>l.id));return ['price','saleCost','month'].some(k=>simHas(sm[k]))||Object.entries(sm.loans).filter(([id])=>inc.has(id)).map(([,o])=>o).some(o=>['rate','extra','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
 function vSim(){
-  loanDefaults();const sm=simObj();const po=payoffObj();const loans=S.settings.loans||[];
-  const A=payoffCalc();const B0=simBuild();const B=payoffCalc(B0.po,B0.loans);
+  loanDefaults();const sm=simObj();const po=payoffObj();const all=S.settings.loans||[];const loans=all.filter(simIn);
+  const A=payoffCalc(po,loans);const B0=simBuild();B0.loans=B0.loans.filter(simIn);const B=payoffCalc(B0.po,B0.loans);
   const sa=simSum(A,loans,po),sb=simSum(B,B0.loans,B0.po);
   const pct=v=>v==null||v===''?'':String(v).replace('.',',');
   const inp=(attrs,val,ph)=>'<input class="inp num" style="width:130px" inputmode="decimal" '+attrs+' value="'+esc(val)+'" placeholder="'+esc(ph)+'">';
   const amtV=v=>simHas(v)?nf0.format(v):'';
   const mSel=(attrs,val,first)=>'<select class="inp" '+attrs+'>'+(first?'<option value="">'+first+'</option>':'')+Array.from({length:25},(_,i)=>addM(CUR,i)).map(k=>'<option value="'+k+'"'+(k===val?' selected':'')+'>'+mLabel(k,true)+'</option>').join('')+'</select>';
   let h='<div><h1>Simulering</h1><p class="sub">Til venstre står <b>Nu</b>: dine stamdata fra <b>Lån og bilsalg</b>. Skriv de tal, du vil prøve, under <b>Simulering</b>. Et tomt felt betyder "samme som nu". Resultatet står nederst med forskellen. Intet ændres, før du trykker <b>Gem som plan</b>.</p></div>';
+  // valg af lån
+  const withBal=all.filter(l=>l.bal!=null&&l.bal!=='');
+  if(withBal.length)h+='<section class="panel"><h2>Lån i simuleringen</h2><p class="sub">Fjern fluebenet ved lån, du ikke vil se på (fx realkredit). De er så helt ude af beregningen, både i Nu og Simulering. Lån og bilsalg, Gældfri-planen og budgettet ændres ikke.</p><div class="chips" style="margin-top:10px">'+withBal.map(l=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-simhide="'+l.id+'"'+(simIn(l)?' checked':'')+'> '+esc(l.name)+' <span class="muted num">'+kr(+l.bal)+'</span></label>').join('')+'</div></section>';
   // input
   h+='<section class="panel"><h2>1. Tal du kan ændre</h2><div class="tablewrap"><table class="simin"><thead><tr><th>Felt</th><th class="r">Nu</th><th>Simulering</th></tr></thead><tbody>';
   h+='<tr class="grp"><td colspan="3">Salg af bilen</td></tr>';
@@ -1309,11 +1314,11 @@ function vSim(){
 }
 function simSave(){const sm=simObj();const po=payoffObj();const st=S.settings;
   for(const k of ['price','saleCost','month'])if(simHas(sm[k]))po[k]=sm[k];
-  for(const l of (st.loans||[])){const o=sm.loans[l.id];if(!o)continue;
+  for(const l of (st.loans||[])){const o=sm.loans[l.id];if(!o||!simIn(l))continue;
     for(const k of ['rate','extra'])if(simHas(o[k]))l[k]=o[k];
     if(simHas(o.known)){l.known=o.known;l.knownYm=po.month}
     if(+o.lumpAmt>0){l.lumps=l.lumps||[];l.lumps.push({id:'a'+Date.now().toString(36)+Math.floor(Math.random()*1000),amt:+o.lumpAmt,ym:o.lumpYm||CUR})}}
-  st.sim={loans:{}};markDirty('settings');renderAll(true);toast(po.applied?'Gemt i Lån og bilsalg. Husk Fortryd og Gennemfør igen, så budgettet følger med':'Simuleringen er gemt som plan i Lån og bilsalg')}
+  st.sim={loans:{},hide:sm.hide};markDirty('settings');renderAll(true);toast(po.applied?'Gemt i Lån og bilsalg. Husk Fortryd og Gennemfør igen, så budgettet følger med':'Simuleringen er gemt som plan i Lån og bilsalg')}
 /* sæt eller læg til budgettet for en post fra en måned og frem, i alle budgetår */
 function budFrom(cat,ym,fn){
   const ys=S.settings.years=S.settings.years||{};const y0=+ym.slice(0,4),m0=mNum(ym);const last=Math.max(y0,...yearList());
@@ -2082,7 +2087,7 @@ document.addEventListener('click',e=>{
     case 'start':startOwn();toast('Dit eget budget er startet – skriv beløbene ind');S.ui.tab='budget';renderAll();break;
     case 'goimport':S.ui.tab='import';renderAll();break;
     case 'tab':S.ui.tab=a.dataset.tab;renderAll();break;
-    case 'simreset':S.settings.sim={loans:{}};markDirty('settings');renderAll(true);toast('Simuleringen er nulstillet');break;
+    case 'simreset':S.settings.sim={loans:{},hide:simObj().hide};markDirty('settings');renderAll(true);toast('Simuleringen er nulstillet');break;
     case 'simsave':simSave();break;
     case 'mprev':S.ui.month=addM(S.ui.month,-1);renderAll(true);break;
     case 'mnext':S.ui.month=addM(S.ui.month,1);renderAll(true);break;
@@ -2208,6 +2213,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.gl){const gp=gpObj();const x=(gp.lumps||[]).find(q=>q.id===el.dataset.gl);if(x){const k=el.dataset.glf;if(k==='name')x.name=el.value.trim()||x.name;else if(k==='ym')x.ym=el.value;else{const v=parseAmt(el.value);x.amt=isNaN(v)?0:v}markDirty('settings');laterRender()}return}
   if(el.dataset.tp){const p=taxObj().persons.find(x=>x.id===el.dataset.tp);if(p){const k=el.dataset.tk;if(k==='name')p.name=el.value.trim()||p.name;else if(k==='cat'||k==='fvLoan')p[k]=el.value;else{const v=el.value.trim()===''?null:parseAmt(el.value);p[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender()}return}
   if(el.dataset.tm){taxObj().month=el.value;markDirty('settings');laterRender();return}
+  if(el.dataset.simhide){const sm=simObj();const id=el.dataset.simhide;sm.hide=sm.hide.filter(x=>x!==id);if(!el.checked)sm.hide.push(id);markDirty('settings');laterRender();return}
   if(el.dataset.sim){const sm=simObj();const k=el.dataset.sim;if(k==='month')sm.month=el.value||null;else{const v=el.value.trim()===''?null:parseAmt(el.value);sm[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender();return}
   if(el.dataset.siml){const sm=simObj();const o=sm.loans[el.dataset.siml]=sm.loans[el.dataset.siml]||{};const k=el.dataset.simf;if(k==='lumpYm')o.lumpYm=el.value;else{const v=el.value.trim()===''?null:parseAmt(el.value);o[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender();return}
   if(el.dataset.ln){const l=(S.settings.loans||[]).find(x=>x.id===el.dataset.ln);if(l){const k=el.dataset.lf;
