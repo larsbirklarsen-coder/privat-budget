@@ -20,12 +20,12 @@ Lars tænker som i sine Excel-ark, og appen ombygges trinvis til tre dele:
 
 Trin:
 1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen.
-2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`).
+2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`). Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side.
+3. ✅ Overblik er skrivebeskyttet: `roify()` gør felter til tekst og fjerner knapper, der ændrer data (kun handlinger i `RO_OK` bliver), og viser et link til Stamdata. Samme side med felter ligger under Stamdata med id'et `e_<side>` (`EDIT_OF`), og `renderAll` bruger samme view-funktion.
    - Overblik: Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.
-   - Stamdata: Budget, Lån og bilsalg, Løn og skat, Transaktioner, Kategorier og regler, Import og konto.
+   - Stamdata: Budget, Fordeling, Opsparingsmål, Lån og bilsalg, Gældfri-plan, Løn og skat, Saldo og konti, Transaktioner, Kategorier og regler, Import og konto.
    - Simulering: Simulering.
-   - Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side.
-3. Flyt indtastningsfelter ud af resultatsiderne og over i Stamdata.
+   - En ny side skal i `GROUPS`. Er den en resultatside med felter, så kommer den i `RO_TABS` og får en `e_`-udgave i Stamdata.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
