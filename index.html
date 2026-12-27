@@ -207,7 +207,7 @@ tr.ovdetail td{padding:0;background:var(--surface-2)}
 .done .big{font-size:44px;line-height:1;color:var(--pos)}
 #toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;max-width:calc(100% - 32px);font-size:14px;box-shadow:var(--shadow)}
 .kbd{font-family:var(--f-num);font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
-.gdt td,.gdt th{padding:4px 8px}.gdt td.r{font-family:var(--f-num);font-size:13px;white-space:nowrap}.gdt tr.done td{color:var(--pos)}
+.gdt td,.gdt th{padding:4px 8px}.gdt td.r{font-family:var(--f-num);font-size:13px;white-space:nowrap}.gdt tr.gdone td{color:var(--pos)}
 @media(max-width:600px){table.gdt{min-width:0!important;width:100%}.gdt thead{display:none}.gdt tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;border-bottom:1px solid var(--line);padding:6px 0}.gdt td{border:0!important;padding:1px 4px!important;text-align:left!important}.gdt td:first-child{grid-column:1/-1;font-weight:700}.gdt td[data-l]::before{content:attr(data-l);display:block;font-family:var(--f-ui);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}}
 .xnum{all:unset;cursor:pointer;border-bottom:1px dotted var(--muted);font:inherit;color:inherit}.xnum:hover{color:var(--accent);border-bottom-color:var(--accent)}.xnum:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #xp{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}#xp[hidden]{display:none}
@@ -1644,7 +1644,7 @@ function gpCalc(priceOverride,until){
     let inflow=base+freed+carEff+fvMonthly;let lump=0;const det={};for(const x of S0)det[x.l.id]={pri:x.bal,rent:0,yd:0,sale:0};
     for(const x of (gp.lumps||[]))if(x.ym===ym)lump+=+x.amt||0;
     // salg af bil: billånet indfries af salget, resten går i puljen
-    if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{const kb=knownAt(carLoan.l,ym);const pv=kb!=null?kb:carLoan.bal;rest-=pv;det[carLoan.l.id].sale=pv}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
+    if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
       lump+=rest;if(!carApplied){carEff=stopSum-fb;inflow+=carEff}}
     pool+=inflow+lump;
     {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
@@ -1740,8 +1740,8 @@ function vGaeld(){
     const hasSale=rs.some(r=>r.det[l.id].sale);
     h+='<section class="panel"><h2>'+esc(l.name)+' <span class="muted" style="font-weight:400;font-size:15px">· '+(l.rate!=null?String(lnRate(l)).replace('.',',')+' % · ':'')+(z&&z.paid?'væk '+mLabel(z.paid,true):'ikke væk inden 10 år')+'</span></h2>'+
       '<div class="tablewrap"><table class="gdt"><thead><tr><th>Måned</th><th class="r">Restgæld primo</th><th class="r">Renter</th><th class="r">Ydelse</th>'+(hasSale?'<th class="r">Indfriet ved salg</th>':'')+'<th class="r">Ekstra afdrag</th><th class="r">Restgæld ultimo</th></tr></thead><tbody>'+
-      rs.map(r=>{const d=r.det[l.id],ult=r.bals[l.id];return '<tr'+(ult<=0.5?' class="done"':'')+'><td>'+mLabel(r.ym)+'</td>'+td('Primo',d.pri)+td('Renter',d.rent)+td('Ydelse',-d.yd)+(hasSale?td('Salg',-d.sale):'')+td('Ekstra',-(r.pays[l.id]||0))+'<td class="r" data-l="Ultimo"><b>'+(ult<=0.5?'0 ✓':nf0.format(Math.round(ult)))+'</b></td></tr>'}).join('')+'</tbody></table></div>'+
-      (hasSale?'<p class="muted" style="font-size:13px">Indfries ved salget af bilen'+(l.known!=null&&l.known!==''?' med den kendte indfrielse fra långiver':'')+'.</p>':'')+'</section>'}
+      rs.map(r=>{const d=r.det[l.id],ult=r.bals[l.id];return '<tr'+(ult<=0.5?' class="gdone"':'')+'><td>'+mLabel(r.ym)+'</td>'+td('Primo',d.pri)+td('Renter',d.rent)+td('Ydelse',-d.yd)+(hasSale?td('Salg',-d.sale):'')+td('Ekstra',-(r.pays[l.id]||0))+'<td class="r" data-l="Ultimo"><b>'+(ult<=0.5?'0 ✓':nf0.format(Math.round(ult)))+'</b></td></tr>'}).join('')+'</tbody></table></div>'+
+      (hasSale?'<p class="muted" style="font-size:13px">Indfries ved salget af bilen, efter månedens ydelse'+(l.known!=null&&l.known!==''?', med den kendte indfrielse fra långiver':'')+'.</p>':'')+(()=>{const r=rs.find(q=>q.det[l.id].sale&&Math.abs(q.det[l.id].adj||0)>=1);if(!r)return '';const d=r.det[l.id],z0=R.S0.find(q=>q.l===l);const fix=z0?(d.sale+d.yd)/(1+z0.r):null;return '<p class="callout warn" style="font-size:13px">Restgæld primo + renter − ydelse giver '+kr(d.sale+d.adj)+', men långiver indfrier med '+kr(d.sale)+' Forskellen på '+kr(d.adj)+' kommer af, at <i>Restgæld i dag</i> ikke passer helt med den kendte indfrielse (fx renter). '+(fix&&r.ym===addM(CUR,1)?'Skriv '+kr(Math.round(fix))+' i Restgæld i dag under Lån og bilsalg, så går regnestykket op. ':'')+'Indfrielsen bruger långiverens tal.</p>'})()+'</section>'}
   const out=loans.filter(l=>!list.includes(l)&&l.bal!=null&&l.bal!=='');
   if(out.length)h+='<p class="muted" style="font-size:13px">Ikke med i planen (vælg dem under Gældfri-plan, hvis de skal med): '+out.map(l=>esc(l.name)+' '+kr(+l.bal)).join(' · ')+'</p>';
   return h;
