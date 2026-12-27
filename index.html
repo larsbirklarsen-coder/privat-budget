@@ -1729,11 +1729,13 @@ function gpActs(){const g=S.settings.gplan;return (g&&g.acts)||[]}
 function actOut(a,ym){if(a.kind!=='bud'||!(+a.amt>0)||!a.ym||ym<a.ym)return 0;const amt=+a.amt;const r0=a.repYm&&a.repYm>a.ym?a.repYm:addM(a.ym,1);
   if(!(+a.rep>0)||ym<r0)return amt;return Math.max(0,amt-(mDiff(r0,ym)+1)*(+a.rep))}
 const actsOut=(acts,ym)=>acts.reduce((s,a)=>s+actOut(a,ym),0);
+/* Målene (ferie, jul …) sættes først til side, når dette lån er væk. Indtil da går alt til lånene. '' = spar op hele tiden; tom = første lån i planen */
+function gaLoanId(gp,order){if(gp.goalsAfter==='')return null;if(gp.goalsAfter&&order.some(l=>l.id===gp.goalsAfter))return gp.goalsAfter;const f=order.find(l=>!l.car);return f?f.id:null}
 function gpCalc(priceOverride,until,sc){
   const st=S.settings;const gp=gpObj();const loans=((sc&&sc.loans)||st.loans||[]).filter(l=>l.bal!=null&&l.bal!=='');const po0=(sc&&sc.po)||payoffObj();const po=priceOverride!=null?Object.assign({},po0,{price:priceOverride}):po0;
   const order=gp.order.map(id=>loans.find(l=>l.id===id)).filter(Boolean);
   const S0=loans.map(l=>({l,bal:+l.bal||0,pm:payM(l),r:lnRate(l)/1200,paid:null,int:0,inPlan:order.includes(l)}));
-  const car=gp.useCar&&+po.price?po:null;const carApplied=!!(car&&po.applied);const gpStart=gp.start||addM(CUR,2);const carLoan=car&&S0.find(x=>x.l.car);
+  const gaId=gaLoanId(gp,order),gaX=gaId&&S0.find(x=>x.l.id===gaId);const car=gp.useCar&&+po.price?po:null;const carApplied=!!(car&&po.applied);const gpStart=gp.start||addM(CUR,2);const carLoan=car&&S0.find(x=>x.l.car);
   const stopSum=car?(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0):0;const fb=car?poFribil():0;
   let pool=Math.max(0,gpCash().v-(+gp.buffer||0));const rows=[];let freed=0,carEff=0;const fvMonthly=loans.reduce((s,l)=>s+fvExtraFor(l.id),0);
   const goals=st.goals||[];const gbal=goals.map(g=>+g.start||0);
@@ -1749,7 +1751,7 @@ function gpCalc(priceOverride,until,sc){
     if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;x.int+=it;x.salePaid=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
       lump+=rest;if(!carApplied){carEff=stopSum;inflow+=carEff}}
     pool+=inflow+lump-repay;
-    {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
+    {const m=mNum(ym),yy=+ym.slice(0,4);const paused=gaX&&(!gaX.paid||gaX.paid>=ym);goals.forEach((g,k)=>{gbal[k]=paused?0:Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
     // faste ydelser og renter
     for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.int+=it;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
     const pays={};let saving=null;
@@ -1795,6 +1797,7 @@ function vPlan(){
   h+='<section class="panel"><h2>Pengene til planen</h2><div class="lnf" style="margin-top:10px">'+
     '<label class="field"><span class="label">Start ekstra afdrag fra</span><select class="inp" data-gp="start">'+Array.from({length:13},(_,i)=>addM(CUR,i+1)).map(k=>'<option value="'+k+'"'+(k===(gp.start||addM(CUR,2))?' selected':'')+'>'+mLabel(k,true)+'</option>').join('')+'</select></label>'+
     '<label class="field"><span class="label">Opsparing i dag</span><input class="inp num" inputmode="decimal" data-gp="cash" value="'+(gp.cash!=null?nf0.format(gp.cash):'')+'" placeholder="'+nf0.format(Math.round(gpCash().v))+'"><span class="muted" style="font-size:12px">'+(gp.cash!=null?'Skrevet af dig. Slet tallet for at bruge saldoen fra importen.':(gpCash().d?'Saldoen fra seneste import ('+gpCash().d.split('-').reverse().join('-')+')':'Ingen opsparingskonto i importen'))+'</span></label>'+
+    (()=>{const ord=gp.order.map(id=>(S.settings.loans||[]).find(l=>l.id===id)).filter(l=>l&&!l.car);if(!ord.length)return '';const cur=gaLoanId(gp,ord);return '<label class="field"><span class="label">Spar op til mål (ferie, jul …)</span><select class="inp" data-gpga="1">'+ord.map(l=>'<option value="'+esc(l.id)+'"'+(cur===l.id?' selected':'')+'>Først når '+esc(l.name)+' er væk</option>').join('')+'<option value=""'+(cur==null?' selected':'')+'>Hele tiden, også mens der betales af</option></select><span class="muted" style="font-size:12px">Indtil da går alle pengene til lånene. Ferie og andet, der skal betales i perioden, tages stadig af opsparingen.</span></label>'})()+
     '<label class="field"><span class="label">Buffer, der skal blive stående</span><input class="inp num" inputmode="decimal" data-gp="buffer" value="'+(gp.buffer!=null?nf0.format(gp.buffer):'')+'" placeholder="0"></label>'+
     '<label class="field"><span class="label">Til lån hver måned (tom = det, Fordeling sætter på opsparingen)</span><input class="inp num" inputmode="decimal" data-gp="monthly" value="'+(gp.monthly!=null&&gp.monthly!==''?nf0.format(gp.monthly):'')+'" placeholder="'+nf0.format(Math.round(gpBase(addM(CUR,1))))+' i '+MON[mNum(addM(CUR,1))-1]+'"></label></div>'+
     '<label class="row" style="gap:6px;margin-top:10px"><input type="checkbox" data-gp="useCar"'+(gp.useCar?' checked':'')+'> Medtag salget af bilen fra Lån-fanen'+(R.car?' ('+kr(+R.po.price)+' i '+mLabel(R.po.month,true)+', billånet indfries af salget, resten går til planen'+(R.po.applied?'; billånets ydelse og bilens drift er allerede ændret i budgettet':'')+')':' (skriv salgspris under Lån)')+'</label>'+
@@ -1972,7 +1975,7 @@ function osProj(y){const goals=S.settings.goals||[];let sal=0;const GD=osGaeld(y
   const gb=goals.map(g=>+g.start||0);const out={},Pc={};let ym=addM(CUR,1);const end=y+'-12';
   while(ym<=end){const yy=+ym.slice(0,4),i=mNum(ym)-1;const P=Pc[yy]||(Pc[yy]=planCalc(yy));
     const gd=GD[ym]||{gin:0,gout:0};sal+=P.osIn[i]-P.osOut[i]+gd.gin-gd.gout;goals.forEach((g,k)=>{gb[k]=Math.max(0,gb[k]+gPm(g,yy)-goalUse(g,yy)[i])});
-    out[ym]={sal,gin:gd.gin,gout:gd.gout,rep:gd.r?gd.r.repay:0,earm:gb.reduce((s,v)=>s+v,0)};ym=addM(ym,1)}
+    out[ym]={sal,gin:gd.gin,gout:gd.gout,rep:gd.r?gd.r.repay:0,earm:gd.r?gd.r.earm:gb.reduce((s,v)=>s+v,0)};ym=addM(ym,1)}
   return out}
 function vOps(){
   const st=S.settings;const y=S.ui.budgetYear;const P=planCalc(y);const goals=st.goals||[];const accs=osAccs();
@@ -2526,6 +2529,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.tfm){const p=taxObj().persons.find(x=>x.id===el.dataset.tp);if(p){const yy=S.ui.budgetYear;const st=new Set(fvMonthsFor(p,yy));const m=+el.dataset.tfm;if(el.checked)st.add(m);else st.delete(m);p.fvMonthsY=p.fvMonthsY||{};p.fvMonthsY[yy]=[...st].sort((a,b)=>a-b);markDirty('settings');laterRender()}return}
   if(el.dataset.nnval){const v=parseAmt(el.value);if(!isNaN(v)&&el.value.trim()){nnObj().values[$('#nnym').value]=Math.abs(v);markDirty('settings');laterRender()}return}
   if(el.dataset.psw){const p=planEdit();p.sweep=el.checked;markDirty('settings');laterRender();return}
+  if(el.dataset.gpga){gpObj().goalsAfter=el.value;markDirty('settings');laterRender();return}
   if(el.dataset.gp){const gp=gpObj();const k=el.dataset.gp;if(k==='useCar')gp.useCar=el.checked;else if(k==='start')gp.start=el.value;else{const v=el.value.trim()===''?null:parseAmt(el.value);gp[k]=v==null||isNaN(v)?null:v}markDirty('settings');laterRender();return}
   if(el.dataset.gsave){const l=(S.settings.loans||[]).find(x=>x.id===el.dataset.gsave);if(l){l.saveup=el.checked;markDirty('settings');laterRender()}return}
   if(el.dataset.ll){const l=(S.settings.loans||[]).find(x=>x.id===el.dataset.ln2);const x=l&&(l.lumps||[]).find(q=>q.id===el.dataset.ll);if(x){if(el.dataset.llf==='ym')x.ym=el.value;else{const v=parseAmt(el.value);x.amt=isNaN(v)?0:Math.abs(v)}markDirty('settings');laterRender()}return}

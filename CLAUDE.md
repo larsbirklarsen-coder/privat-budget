@@ -51,6 +51,7 @@ Trin:
    - Mad og Diverse viser "Laveste i måneden".
    - Det valgte år huskes (`setYear`, localStorage `pb.year`).
 11. ✅ (2026-12-27) **Skat af fri bil trækkes i lønnen.** `taxApply` lægger nettolønnen inkl. fri bil ind fra salgsmåneden (`fbActive`), som på lønsedlen. Der er ingen post "Skat af fri bil" på Budgetkontoen længere: Gennemfør laver den ikke, og `dropFribilCat` fjerner en gammel post én gang ved indlæsning og lægger lønnen ind igen. Gæld-planen trækker ikke skatten fra en gang til (`carEff = stopSum`).
+12. ✅ (2026-12-27) **Ingen opsparing til mål, før gælden er væk.** Gæld-planen sætter først penge til side til målene (`earm`), når lånet i `gplan.goalsAfter` er betalt (standard: første lån i planen, ikke billånet; `''` = spar op hele tiden). Indtil da går alt til lånene. Ferie m.m. i perioden betales stadig af puljen. Opsparing (`osProj`) bruger Gæld-planens `earm`. Feltet "Spar op til mål" ligger under Gældfri-plan.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
