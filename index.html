@@ -1564,10 +1564,14 @@ function vSkat(){
   return h;
 }
 function taxApply(){const t=taxObj();const ym=t.month||CUR;let n=0;const st=S.settings;
+  /* lånets sidste træk afhænger af budgettet, som lønnen ændrer: læg ind igen, til måneden ligger fast */
+  const ends=()=>{S._gpc=null;S._pc=null;S._lonEnd=null;return JSON.stringify((st.loans||[]).filter(l=>l.viaLon).map(l=>lonLoanEnd(l)))};let e0=ends();
+  for(let k=0;k<5;k++){n=0;
   const ensure=(id,name)=>{let c=catById(id);if(!c){const g=(grp().find(x=>x.type==='income')||{}).id;c={id,name,g,b:{amt:0,f:1,s:1}};st.cats.push(c)}else c.name=name;return c};
   for(const p of t.persons){if(!(p.brutto&&p.traek!=null&&p.cat))continue;const c=catById(p.cat);if(!c)continue;budFrom(c,ym,(x,m,y)=>taxCalc(p,{fribil:0,y,m}).netto);n++;
     const plans={};const pl=y=>plans[y]||(plans[y]=fvPlan(p,y));if((+p.fvPct||+p.fvPct2)&&!p.fvLoan){const fc=ensure('fv_'+p.id,'Fritvalg ('+p.name+')');budFrom(fc,ym,(x,m,y)=>pl(y).out[m-1].fvNet)}
     for(const e of (p.extras||[])){if(!+e.amt)continue;const ec=ensure('ex_'+e.id,(e.name||'Ekstra')+' ('+p.name+')');budFrom(ec,ym,(x,m,y)=>m===+e.m&&exOn(e,y)?netExtra(p,+e.amt,e.pens===false?0:pfLon(p,y)):0)}}
+  const e1=ends();if(e1===e0)break;e0=e1}
   t.appliedSig=taxSig();markDirty('settings');renderAll(true);toast('Nettoløn, fritvalg og ekstra udbetalinger er lagt i budgettet fra '+mLabel(ym,true))}
 
 /* ---------- Fritvalg og ekstra udbetalinger ---------- */
