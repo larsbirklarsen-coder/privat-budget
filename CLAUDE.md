@@ -50,6 +50,7 @@ Trin:
    - Samme beregning bruges i "Kan lånes", i Likviditet (kolonnen "Budgetkonto, laveste i md.") og i Simulering (`simKonti`).
    - Mad og Diverse viser "Laveste i måneden".
    - Det valgte år huskes (`setYear`, localStorage `pb.year`).
+11. ✅ (2026-12-27) **Skat af fri bil trækkes i lønnen.** `taxApply` lægger nettolønnen inkl. fri bil ind fra salgsmåneden (`fbActive`), som på lønsedlen. Der er ingen post "Skat af fri bil" på Budgetkontoen længere: Gennemfør laver den ikke, og `dropFribilCat` fjerner en gammel post én gang ved indlæsning og lægger lønnen ind igen. Gæld-planen trækker ikke skatten fra en gang til (`carEff = stopSum`).
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.

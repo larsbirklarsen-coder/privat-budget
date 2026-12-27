@@ -655,6 +655,7 @@ function renderHeader(){
 function renderAll(keepScroll){
   if(!S.settings)return;
   _domAcc=null;S._gpc=null;S._pc=null;S._lonEnd=null;S._dd=null;
+  if(S.loaded&&!S.demo&&!S._fbFix){S._fbFix=1;if(dropFribilCat()){const t=S.settings.tax;if(t&&t.persons.some(p=>p.brutto&&p.cat))taxApply();else{markDirty('settings');renderAll(keepScroll)}toast('Skat af fri bil er flyttet fra Budgetkontoen ind i lønnen');return}}
   if(S.loaded&&!S.demo&&!S._repaired){S._repaired=1;if(repairOutside())toast('Overførsler til lån og klassekasser tæller nu som udgifter')}
   const y=window.scrollY;
   const fk=focusKey(document.activeElement);
@@ -983,7 +984,7 @@ function xpCalc(key){
     const budLine={l:'I budgettet (det, Pengestrøm bruger)',v:bv,sum:1};
     const diff=calc=>Math.abs(calc-bv)>1?[{l:'Forskel: budget minus udregning',v:bv-calc,note:'Tryk “Brug i budgettet” under Løn og skat. Et lån, der trækkes i lønnen, kan også give en forskel.'}]:[];
     const pp=tp.find(q=>q.cat===c.id);
-    if(pp&&pp.brutto){const cc=taxCalc(pp,{fribil:0,y,m});return {t:T0,sub:'Regnet som en lønseddel ud fra tallene under Løn og skat. Skatten af fri bil er ikke med her. Den ligger som sin egen post.',lines:slipLines(pp,cc).concat([budLine],diff(cc.netto)),steps:1,ret:RS}}
+    if(pp&&pp.brutto){const cc=taxCalc(pp,{fribil:fbActive(y,m)?fbFor(pp):0,y,m});return {t:T0,sub:'Regnet som en lønseddel ud fra tallene under Løn og skat. Skatten af fri bil er trukket i lønnen fra den måned, bilen bliver firmabil.',lines:slipLines(pp,cc).concat([budLine],diff(cc.netto)),steps:1,ret:RS}}
     const fv=/^fv_/.test(c.id)&&tp.find(q=>'fv_'+q.id===c.id);
     if(fv){const F=fvPlan(fv,y);const o=F.out[m-1];
       if(!o.fv)return {t:T0,sub:'Fritvalg udbetales kun i '+(F.pay.map(k=>MONL[k-1]).join(', ')||'ingen valgte måneder')+'. Måneder, der er gået, er ikke regnet om.',lines:[budLine],steps:1,ret:RS};
@@ -1587,11 +1588,10 @@ function payoffApply(){
     if(r.status==='full'){if(l.viaLon){/* lønnen styres af Løn og skat */}else if(c&&!goalsFor(c.id))budFrom(c,ym,()=>0);n++;continue}
   }
   for(const id of (po.stopCats||[])){const c=catById(id);if(c)budFrom(c,ym,()=>0)}
-  const fbv=poFribil();if(fbv){let fb=st.cats.find(c=>c.id==='fribil');
-    if(!fb){const carLoan=(st.loans||[]).find(l=>l.car&&l.cat);const g=carLoan&&catById(carLoan.cat)?catById(carLoan.cat).g:(grp().find(x=>x.type==='expense')||{}).id;fb={id:'fribil',name:'Skat af fri bil',g,b:{amt:0,f:1,s:1}};st.cats.push(fb)}
-    budFrom(fb,ym,()=>fbv)}
+  /* skat af fri bil trækkes i lønnen (Løn og skat), ikke som egen post */dropFribilCat();
   markDirty('settings');renderAll(true);toast('Gennemført i budgettet fra '+mLabel(ym,true)+' · '+n+' lån opdateret');
 }
+function dropFribilCat(){const st=S.settings;if(!st.cats.some(c=>c.id==='fribil'))return false;st.cats=st.cats.filter(c=>c.id!=='fribil');for(const y in (st.years||{}))delete st.years[y].fribil;return true}
 function payoffUndo(){const st=S.settings;const po=payoffObj();if(!po.applied)return;st.years=po.applied.years;st.cats=po.applied.cats;po.applied=null;markDirty('settings');renderAll(true);toast('Budgettet er sat tilbage')}
 function loanMove(id,d){const L=S.settings.loans||[];const i=L.findIndex(l=>l.id===id);const j=i+d;if(i<0||j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];markDirty('settings');renderAll(true)}
 function loanSort(){const L=S.settings.loans||[];L.sort((a,b)=>(b.car?1:0)-(a.car?1:0)||((b.rate==null?-1:+b.rate)-(a.rate==null?-1:+a.rate)));markDirty('settings');renderAll(true);toast('Sorteret: pant først, så højeste rente')}
@@ -1658,7 +1658,7 @@ function taxApply(){const t=taxObj();const ym=t.month||CUR;let n=0;const st=S.se
   const ends=()=>{S._gpc=null;S._pc=null;S._lonEnd=null;return JSON.stringify((st.loans||[]).filter(l=>l.viaLon).map(l=>lonLoanEnd(l)))};let e0=ends();
   for(let k=0;k<5;k++){n=0;
   const ensure=(id,name)=>{let c=catById(id);if(!c){const g=(grp().find(x=>x.type==='income')||{}).id;c={id,name,g,b:{amt:0,f:1,s:1}};st.cats.push(c)}else c.name=name;return c};
-  for(const p of t.persons){if(!(p.brutto&&p.traek!=null&&p.cat))continue;const c=catById(p.cat);if(!c)continue;budFrom(c,ym,(x,m,y)=>taxCalc(p,{fribil:0,y,m}).netto);n++;
+  for(const p of t.persons){if(!(p.brutto&&p.traek!=null&&p.cat))continue;const c=catById(p.cat);if(!c)continue;budFrom(c,ym,(x,m,y)=>taxCalc(p,{fribil:fbActive(y,m)?fbFor(p):0,y,m}).netto);n++;
     const plans={};const pl=y=>plans[y]||(plans[y]=fvPlan(p,y));if((+p.fvPct||+p.fvPct2)&&!p.fvLoan){const fc=ensure('fv_'+p.id,'Fritvalg ('+p.name+')');budFrom(fc,ym,(x,m,y)=>pl(y).out[m-1].fvNet)}
     for(const e of (p.extras||[])){if(!+e.amt)continue;const ec=ensure('ex_'+e.id,(e.name||'Ekstra')+' ('+p.name+')');budFrom(ec,ym,(x,m,y)=>m===+e.m&&exOn(e,y)?netExtra(p,+e.amt,e.pens===false?0:pfLon(p,y)):0)}}
   const e1=ends();if(e1===e0)break;e0=e1}
@@ -1747,7 +1747,7 @@ function gpCalc(priceOverride,until,sc){
     lump+=actBud+actAkt;
     // salg af bil: billånet indfries af salget, resten går i puljen
     if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;x.int+=it;x.salePaid=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
-      lump+=rest;if(!carApplied){carEff=stopSum-fb;inflow+=carEff}}
+      lump+=rest;if(!carApplied){carEff=stopSum;inflow+=carEff}}
     pool+=inflow+lump-repay;
     {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
     // faste ydelser og renter
