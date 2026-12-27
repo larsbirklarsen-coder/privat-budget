@@ -207,7 +207,7 @@ tr.ovdetail td{padding:0;background:var(--surface-2)}
 .done .big{font-size:44px;line-height:1;color:var(--pos)}
 #toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:30;max-width:calc(100% - 32px);font-size:14px;box-shadow:var(--shadow)}
 .kbd{font-family:var(--f-num);font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--muted)}
-.gdt td,.gdt th{padding:4px 8px}.gdt td.r{font-family:var(--f-num);font-size:13px;white-space:nowrap}.gdt tr.gdone td{color:var(--pos)}
+.gdt td,.gdt th{padding:4px 8px}.gdt td.r{font-family:var(--f-num);font-size:13px;white-space:nowrap}.gdt tr.gdone td{color:var(--pos)}@media(max-width:600px){table.gdt2 tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){table.gdt{min-width:0!important;width:100%}.gdt thead{display:none}.gdt tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px;border-bottom:1px solid var(--line);padding:6px 0}.gdt td{border:0!important;padding:1px 4px!important;text-align:left!important}.gdt td:first-child{grid-column:1/-1;font-weight:700}.gdt td[data-l]::before{content:attr(data-l);display:block;font-family:var(--f-ui);font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}}
 .xnum{all:unset;cursor:pointer;border-bottom:1px dotted var(--muted);font:inherit;color:inherit}.xnum:hover{color:var(--accent);border-bottom-color:var(--accent)}.xnum:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 #xp{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px}#xp[hidden]{display:none}
@@ -775,7 +775,7 @@ function planCalc(y){
   const start=+plan.start||0,buf=plan.buffer==null?6000:+plan.buffer||0;const year=bud.reduce((s,v)=>s+v,0);
   let need=(year+buf-start)/12,cum=0;for(let k=1;k<=12;k++){cum+=bud[k-1];need=Math.max(need,(cum-start)/k)}
   const auto=Math.max(0,Math.ceil(need/100)*100);const T=plan.fixed!=null&&plan.fixed!==''?+plan.fixed||0:auto;
-  let s=start;const bsal=bud.map(v=>s=s+T-v);const low=bsal.reduce((a,v,i)=>v<a.v?{v,i}:a,{v:Infinity,i:0});
+  let s=start;const badj=Array.from({length:12},(_,i)=>-actsOut(gpActs(),y+'-'+pad(i+1)));const bsal=bud.map((v,i)=>(s=s+T-v)+badj[i]);const low=bsal.reduce((a,v,i)=>v<a.v?{v,i}:a,{v:Infinity,i:0});
   const madSet=pa('mad'),divSet=pa('div');const madB=mad.slice(),divB=div.slice();
   const madP=madB.map((v,i)=>madSet[i]!=null?madSet[i]:v),divP=divB.map((v,i)=>divSet[i]!=null?divSet[i]:v);
   const avail=inc.map((v,i)=>v-T-lon[i]-save[i]);const nemMin=+plan.nemMin||0;
@@ -784,7 +784,7 @@ function planCalc(y){
   const nemCum=rest.map((v,i)=>{nc+=v;if(sweepOn){if(nc>nemMin+0.5)sweep[i]=Math.floor((nc-nemMin)/100)*100;else if(nc<nemMin-0.5)sweep[i]=-Math.ceil((nemMin-nc)/100)*100;nc-=sweep[i]}return nc});
   const osIn=saveP.map((v,i)=>v+sweep[i]+(sweepOn?GY.extra[i]:0)),osOut=useTot.map((v,i)=>v+(sweepOn?GY.pays[i]:0));let ps2=gl.reduce((s,o)=>s+o.start,0)+(+plan.osStart||0);const osSal=osIn.map((v,i)=>ps2=ps2+v-osOut[i]);
   const cumF=(p,b,st)=>{let c=+st||0;return p.map((v,i)=>c=c+v-b[i])};const madCum=cumF(madP,madB,plan.madStart),divCum=cumF(divP,divB,plan.divStart);
-  return {gy:GY,sweepOn,sweep,osIn,osOut,osSal,nemCum,nemStart:+plan.nemStart||0,saveB,saveSet,saveManual,potSal:osSal,useTot,madCum,divCum,inc,incRows,bud,mad:madP,div:divP,madB,divB,madSet,divSet,avail,nemMin,lon,lonRows,save,goals,T,auto,start,buf,year,bsal,low,rest};
+  return {badj,gy:GY,sweepOn,sweep,osIn,osOut,osSal,nemCum,nemStart:+plan.nemStart||0,saveB,saveSet,saveManual,potSal:osSal,useTot,madCum,divCum,inc,incRows,bud,mad:madP,div:divP,madB,divB,madSet,divSet,avail,nemMin,lon,lonRows,save,goals,T,auto,start,buf,year,bsal,low,rest};
 }
 function incRow(r){const [name,arr,id]=r;const same=arr.every(v=>v===arr[0])?arr[0]:null;
   return '<tr><td>'+esc(name)+'<div class="pm"><span>Pr. md.</span><input class="amt" id="ia_'+id+'" data-incall="'+id+'" inputmode="decimal" value="'+(same?nf0.format(same):'')+'" placeholder="'+(same===0?'0':'–')+'"  aria-label="'+esc(name)+' pr. måned"></div></td>'+
@@ -924,7 +924,7 @@ function xpCalc(key){
       const i=m-1;const L=[{l:'Løn m.m. ind',v:P.inc[i],x:'inc|'+y+'|'+m},{l:'− Til Budgetkontoen',v:-P.T,x:'bud|'+y+'|'+m},{l:'− Til Madkontoen',v:-P.mad[i],x:'mad|'+y+'|'+m},{l:'− Til Diversekontoen',v:-P.div[i],x:'div|'+y+'|'+m},{l:'− Til Opsparing',v:-P.save[i],x:'save|'+y+'|'+m}];if(P.lon[i])L.push({l:'− Betales direkte fra Nemkontoen',v:-P.lon[i],x:'lon|'+y+'|'+m});
       return {t:'Tilovers på Nemkontoen · '+xWhen(y,m),sub:'Tryk på en linje for at se, hvor den kommer fra.',lines:L,tot:L.reduce((s,o)=>s+o.v,0),ret:[]}}
     if(kind==='free'){const i=P.low.i;let c2=0;for(let k=0;k<=i;k++)c2+=P.bud[k];
-      return {t:'Kan lånes fra Budgetkontoen · '+y,sub:'Det laveste, kontoen kommer ned på i løbet af året. Det beløb kan tages ud i januar, uden at kontoen går i minus.',lines:[{l:'Saldo 1. januar',v:P.start,note:'Feltet under Fordeling'},{l:'+ Overført januar–'+MONL[i]+' ('+(i+1)+' × '+kr(P.T)+')',v:P.T*(i+1),x:'bud|'+y+'|1'},{l:'− Faste udgifter januar–'+MONL[i],v:-c2,x:'budc|'+y+'|0'},{l:'= Saldo i '+MONL[i]+' (årets laveste)',v:P.low.v},{l:'Rundet ned til hele 100 kr.',v:Math.max(0,Math.floor(P.low.v/100)*100)}],tot:Math.max(0,Math.floor(P.low.v/100)*100),steps:1,ret:[RB[1]]}}
+      return {t:'Kan lånes fra Budgetkontoen · '+y,sub:'Det laveste, kontoen kommer ned på i løbet af året. Det beløb kan tages ud i januar, uden at kontoen går i minus.',lines:[{l:'Saldo 1. januar',v:P.start,note:'Feltet under Fordeling'},{l:'+ Overført januar–'+MONL[i]+' ('+(i+1)+' × '+kr(P.T)+')',v:P.T*(i+1),x:'bud|'+y+'|1'},{l:'− Faste udgifter januar–'+MONL[i],v:-c2,x:'budc|'+y+'|0'},...(P.badj[i]?[{l:'− Lånt til gælden (Gæld-planen)',v:P.badj[i],note:'Handlinger under Gæld → Gældfri-plan'}]:[]),{l:'= Saldo i '+MONL[i]+' (årets laveste)',v:P.low.v},{l:'Rundet ned til hele 100 kr.',v:Math.max(0,Math.floor(P.low.v/100)*100)}],tot:Math.max(0,Math.floor(P.low.v/100)*100),steps:1,ret:[RB[1]]}}
   }
   if(kind==='incc'){const y=+p[1],m=+p[2]||0;const c=catById(arg);if(!c)return null;
     const arr=Array.from({length:12},(_,i)=>budgetFor(c,i+1,y));const T0=esc(c.name)+' · '+xWhen(y,m);
@@ -946,9 +946,9 @@ function xpCalc(key){
       return {t:T0,sub:'Ekstra udbetaling beskattes fuldt: AM-bidrag og derefter trækprocenten.',lines:[{l:'Udbetaling før skat',v:+ex.e.amt||0}].concat(np.pen?[{l:'− Pension',v:-np.pen}]:[],[{l:'− AM-bidrag '+AM_PCT+' %',v:-np.am},{l:'− A-skat '+String(+ex.q.traek||0).replace('.',',')+' %',v:-np.sk},{l:'= Udbetalt netto',v:np.net,sum:1},budLine],diff(np.net)),steps:1,ret:RS}}
     return {t:T0,sub:'Beløbet i budgettet: '+xFreq(c,y)+'.',lines:[{l:c.name,v:bv,cat:c.id,y}],tot:bv,ret:[['budget','Stamdata → Budget',c.id,y]]}}
   if(kind==='osg'){const ym=p[1];const G0=osGaeld(+ym.slice(0,4))[ym];if(!G0)return null;const r=G0.r;const loans=S.settings.loans||[];
-    const L=[];if(r.lump)L.push({l:'+ Bilsalg og engangsbeløb',v:r.lump,note:'Salgspris minus omkostninger og billånets indfrielse, plus engangsbeløb i Gældfri-planen'});
+    const L=[];if(r.actBud)L.push({l:'+ Lånt fra Budgetkontoen',v:r.actBud,note:'Handling i Gældfri-planen'});if(r.actAkt)L.push({l:'+ Solgt af aktiver / anden opsparing',v:r.actAkt,note:'Handling i Gældfri-planen'});if(r.lump-r.actBud-r.actAkt)L.push({l:'+ Bilsalg og engangsbeløb',v:r.lump-r.actBud-r.actAkt,note:'Salgspris minus omkostninger og billånets indfrielse, plus engangsbeløb i Gældfri-planen'});
     if(Math.abs(r.inflow-r.base)>=0.5)L.push({l:'+ Frigjort ydelse, fritvalg m.m.',v:r.inflow-r.base,note:'Ydelser på lån, der er betalt ud, og fritvalg, der går til lån'});
-    for(const [id,v] of Object.entries(r.pays))if(v>=0.5)L.push({l:'− Ekstra afdrag på '+((loans.find(l=>l.id===id)||{}).name||'lån'),v:-v});
+    for(const [id,v] of Object.entries(r.pays))if(v>=0.5)L.push({l:'− Ekstra afdrag på '+((loans.find(l=>l.id===id)||{}).name||'lån'),v:-v});if(r.repay>=0.5)L.push({l:'− Tilbage til Budgetkontoen',v:-r.repay,note:'Afdrag på lånet fra Budgetkontoen'});
     return {t:'Opsparing og Gæld · '+mLabel(ym,true),sub:'Penge fra Gæld-planen, der lægges på eller tages fra opsparingen den måned. Det almindelige overskud fra budgettet står i linjen “Overskud fra Nemkontoen”.',lines:L,tot:L.reduce((s,o)=>s+o.v,0),totL:'Netto til/fra opsparingen',ret:[['gaeld','Gæld'],['e_plan','Gældfri-plan']]}}
   if(kind==='ovb'||kind==='ova'||kind==='ovr'){const c=catById(p[1]);if(!c)return null;const keys=monthKeysFor();const per=keys.length>1?mLabel(keys[0])+'–'+mLabel(keys[keys.length-1]):mLabel(keys[0],true);const y=+keys[0].slice(0,4);
     const b=keys.reduce((s,k)=>s+budgetFor(c,mNum(k),+k.slice(0,4)),0),a=actualIn(c.id,keys);
@@ -1296,9 +1296,9 @@ function simL(l,bal,startYm,extra,maxN){
 /* Bilsalget og lånene efter salget – regnet af Gæld-planen (gpCalc), så Lån og bilsalg, Simulering og Gæld altid viser det samme.
    status: full = indfries af salget (billånet), done = væk før salget, plan = betales af Gæld-planen, nodata = mangler restgæld.
    "I dag" (before) er lånet, hvis intet gøres (kun den faste ydelse). */
-function payoffCalc(poArg,loansArg,monthly){
+function payoffCalc(poArg,loansArg,monthly,acts,until){
   const st=S.settings;const po=poArg||payoffObj();const loans=loansArg||st.loans||[];
-  const R=(!poArg&&!loansArg&&monthly==null)?(S._gpc||(S._gpc=gpCalc())):gpCalc(null,null,{po,loans,monthly});
+  const R=(!poArg&&!loansArg&&monthly==null&&!acts&&!until)?(S._gpc||(S._gpc=gpCalc())):gpCalc(null,until||null,{po,loans,monthly,acts});
   const cash0=R.car?Math.max(0,(+po.price||0)-(+po.saleCost||0)):0;const saleRow=R.rows.find(r=>r.ym===po.month);
   const rows=loans.map(l=>{const pm=payM(l);const fv=fvExtraFor(l.id);const before=simL(l,l.bal,CUR,fv);const z=R.S0.find(q=>q.l===l);
     const r={l,pm,fv,before,z,intBefore:before.int,endBefore:isFinite(before.n)?addM(CUR,Math.max(0,before.n-1)):null,paid:0,rest:0};
@@ -1387,9 +1387,22 @@ function vLaan(){
   return h;
 }
 /* ---------- Simulering ---------- */
+/* Konti måned for måned i et scenarie: Opsparing = Gæld-planens pulje + det, der holdes ude (samme som Opsparing-siden),
+   Budgetkonto = Likviditets saldo (planCalc, med gemte handlinger) rettet for scenariets egne lån fra Budgetkontoen,
+   aktiver = Nordnet-værdien i dag minus det, der sælges. */
+function simKonti(P,acts,H){const R=P.R;const saved=gpActs();const nn=nnCalc();const akt0=nn.has?(nn.value!=null?nn.value:nn.netIn):null;
+  const pc=y=>{S._pc=S._pc||{};return S._pc[y]||(S._pc[y]=planCalc(y))};
+  const rows=R.rows.filter(r=>r.ym<=H).map(r=>{const y=+r.ym.slice(0,4),m=mNum(r.ym);const sold=acts.filter(a=>a.kind==='akt'&&a.ym&&a.ym<=r.ym).reduce((t,a)=>t+(+a.amt||0),0);
+    return {ym:r.ym,os:r.sal,earm:r.earm,bk:pc(y).bsal[m-1]+actsOut(saved,r.ym)-actsOut(acts,r.ym),owed:r.budOwed,akt:akt0!=null||sold?(akt0||0)-sold:null,debt:Object.values(r.bals).reduce((t,v)=>t+v,0)}});
+  const minBy=k=>rows.reduce((a,r)=>r[k]<a.v?{v:r[k],ym:r.ym}:a,{v:Infinity,ym:null});
+  const osLow=minBy('os'),bkLow=minBy('bk');const today=R.cash0v;
+  const osBack=osLow.v>=today-0.5?'never-below':(rows.find(r=>r.ym>osLow.ym&&r.os>=today-0.5)||{}).ym||null;
+  const hasBud=acts.some(a=>a.kind==='bud'&&+a.amt>0);const owedLast=rows.filter(r=>r.owed>0.5).pop();const bkBack=!hasBud?null:owedLast&&owedLast.ym>=H?null:owedLast?addM(owedLast.ym,1):null;
+  const neg=rows.find(r=>r.os<-0.5),short=rows.find(r=>r.os<r.earm-0.5),bkNeg=rows.find(r=>r.bk<-0.5);
+  return {rows,osLow,bkLow,osBack,bkBack,hasBud,today,neg,short,bkNeg,akt0,aktEnd:rows.length?rows[rows.length-1].akt:akt0}}
 /* "Nu" er stamdata fra Lån og bilsalg. Simuleringen lægger sine egne tal ovenpå (settings.sim) og ændrer intet,
    før der trykkes Gem som plan. Et tomt felt i simuleringen betyder: samme som nu. */
-function simObj(){const st=S.settings;st.sim=st.sim||{};st.sim.loans=st.sim.loans||{};st.sim.hide=st.sim.hide||[];return st.sim}
+function simObj(){const st=S.settings;st.sim=st.sim||{};st.sim.loans=st.sim.loans||{};st.sim.hide=st.sim.hide||[];st.sim.acts=st.sim.acts||[];return st.sim}
 /* lån der er valgt fra i simuleringen er helt ude af beregningen (både Nu og Simulering) */
 const simIn=l=>!simObj().hide.includes(l.id);
 const simHas=v=>v!=null&&v!=='';
@@ -1399,16 +1412,17 @@ function simBuild(){const sm=simObj();const po=payoffObj();const loans=S.setting
     for(const k of ['rate'])if(simHas(o[k]))c[k]=o[k];
     if(simHas(o.known)){c.known=o.known;c.knownYm=po2.month}
     c.lumps=(l.lumps||[]).slice();if(+o.lumpAmt>0)c.lumps.push({id:'sim',amt:+o.lumpAmt,ym:o.lumpYm||CUR});return c});
-  return {po:po2,loans:loans2,monthly:simHas(sm.monthly)?sm.monthly:null}}
+  return {po:po2,loans:loans2,monthly:simHas(sm.monthly)?sm.monthly:null,acts:gpActs().concat(sm.acts.filter(a=>a.kind==='pay'?a.loan&&a.ym:+a.amt>0&&a.ym))}}
 function simSum(P,loans,po){let lumps=0;for(const l of loans)for(const x of (l.lumps||[]))if(x.ym>=CUR&&x.ym<po.month)lumps+=+x.amt||0;
   const ok=P.rows.filter(r=>r.status!=='nodata');
   const int=ok.reduce((s,r)=>s+(isFinite(r.intAfter)?r.intAfter:0),0);
   const ends=ok.map(r=>r.endAfter);const free=ends.length&&ends.every(Boolean)?ends.slice().sort().pop():null;
   const rest=ok.reduce((s,r)=>s+(r.rest||0),0);return {lumps,rest,net:P.left-lumps-rest,int,free,freed:P.freedBud+P.freedLon}}
-function simDirty(){const sm=simObj();const inc=new Set((S.settings.loans||[]).filter(simIn).map(l=>l.id));return ['price','saleCost','month','monthly'].some(k=>simHas(sm[k]))||Object.entries(sm.loans).filter(([id])=>inc.has(id)).map(([,o])=>o).some(o=>['rate','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
+function simDirty(){const sm=simObj();const inc=new Set((S.settings.loans||[]).filter(simIn).map(l=>l.id));return ['price','saleCost','month','monthly'].some(k=>simHas(sm[k]))||sm.acts.length>0||Object.entries(sm.loans).filter(([id])=>inc.has(id)).map(([,o])=>o).some(o=>['rate','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
 function vSim(){
   loanDefaults();const sm=simObj();const po=payoffObj();const all=S.settings.loans||[];const loans=all.filter(simIn);
-  const A=payoffCalc(po,loans);const B0=simBuild();B0.loans=B0.loans.filter(simIn);const B=payoffCalc(B0.po,B0.loans,B0.monthly);
+  const H=addM(CUR,36);const A=payoffCalc(po,loans,null,null,H);const B0=simBuild();B0.loans=B0.loans.filter(simIn);const B=payoffCalc(B0.po,B0.loans,B0.monthly,B0.acts,H);
+  const KA=simKonti(A,gpActs(),H),KB=simKonti(B,B0.acts,H);
   const sa=simSum(A,loans,po),sb=simSum(B,B0.loans,B0.po);
   const pct=v=>v==null||v===''?'':String(v).replace('.',',');
   const inp=(attrs,val,ph)=>'<input class="inp num" style="width:130px" inputmode="decimal" '+attrs+' value="'+esc(val)+'" placeholder="'+esc(ph)+'">';
@@ -1434,7 +1448,26 @@ function vSim(){
     h+='<tr><td>Ekstra engangsafdrag<br><span class="muted" style="font-size:12.5px">ud over det planlagte</span></td><td class="r">'+planned+'</td><td><div class="row" style="gap:6px;flex-wrap:nowrap">'+inp('data-siml="'+l.id+'" data-simf="lumpAmt"',amtV(o.lumpAmt),'0')+mSel('data-siml="'+l.id+'" data-simf="lumpYm" aria-label="Måned"',o.lumpYm||CUR)+'</div></td></tr>';
   }
   h+='</tbody></table></div></section>';
+  // handlinger
+  {const lnOk=loans.filter(l=>l.bal!=null&&l.bal!==''&&!l.car);const saved=gpActs();
+   const kSel=(i,v)=>'<select class="inp" data-sa="'+i+'" data-sf="loan">'+lnOk.map(l=>'<option value="'+l.id+'"'+(l.id===v?' selected':'')+'>'+esc(l.name)+'</option>').join('')+'</select>';
+   h+='<section class="panel"><h2>2. Hvad kan jeg gøre mere?</h2><p class="sub">Læg handlinger oven i det, du gør nu. Pengene går til lånene i rækkefølgen under Gældfri-plan. Resultatet og kontiene nedenfor viser, hvad det betyder.</p>';
+   if(saved.length)h+='<p class="muted" style="font-size:13px">Allerede i planen (med i “Nu”): '+saved.map(a=>esc(ACT_KIND[a.kind])+(a.kind==='pay'?' '+esc((all.find(l=>l.id===a.loan)||{}).name||''):' '+kr(+a.amt||0))+' i '+mLabel(a.ym,true)).join(' · ')+'. Fjernes under Gæld → Gældfri-plan.</p>';
+   h+=sm.acts.map((a,i)=>{const hint=[];
+     if(a.kind==='bud'){const fut=KA.rows.filter(r=>r.ym>=(a.ym||CUR)).slice(0,12);const mx=fut.length?Math.max(0,Math.floor(Math.min(...fut.map(r=>r.bk))/100)*100):0;hint.push('Uden at Budgetkontoen går i minus: op til <b>'+kr(mx)+'</b> (laveste saldo de næste 12 mdr.)')}
+     if(a.kind==='akt')hint.push(KA.akt0!=null?'Aktiver i dag (Nordnet): <b>'+kr(KA.akt0)+'</b>':'Nordnet er ikke sat op i appen – beløbet bruges, men aktiverne vises ikke');
+     if(a.kind==='pay'&&a.loan&&a.ym){const li=B.R.lumpInfo[a.id];if(li&&li.done)hint.push('Lånet er allerede væk på det tidspunkt');else if(li)hint.push('Kræver ca. <b>'+kr(li.need)+'</b> '+(li.after>=-0.5?'<span class="pos">Der er råd i opsparingen.</span>':'<span class="neg">Opsparingen mangler '+kr(-li.after)+' (pengene til målene er holdt ude).</span>'))}
+     return '<div class="panel" style="margin-top:10px;padding:12px"><div class="row spread"><b>'+esc(ACT_KIND[a.kind])+'</b><button class="x" type="button" data-act="simactdel" data-i="'+i+'" aria-label="Fjern">✕</button></div><div class="lnf">'+
+       (a.kind==='pay'?'<label class="field"><span class="label">Lån</span>'+kSel(i,a.loan)+'</label>':'<label class="field"><span class="label">Beløb</span>'+inp('data-sa="'+i+'" data-sf="amt"',amtV(a.amt),'0')+'</label>')+
+       '<label class="field"><span class="label">Måned</span>'+mSel('data-sa="'+i+'" data-sf="ym"',a.ym)+'</label>'+
+       (a.kind==='bud'?'<label class="field"><span class="label">Betal tilbage pr. md (fra opsparingen)</span>'+inp('data-sa="'+i+'" data-sf="rep"',amtV(a.rep),'0 = ikke')+'</label><label class="field"><span class="label">Fra måned</span>'+mSel('data-sa="'+i+'" data-sf="repYm"',a.repYm||'','Måneden efter')+'</label>':'')+
+       '</div>'+(hint.length?'<p class="muted" style="font-size:13px;margin-top:6px">'+hint.join(' · ')+'</p>':'')+'</div>'}).join('');
+   h+='<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap"><button class="btn" type="button" data-act="simactadd" data-kind="bud">＋ Lån fra Budgetkontoen</button><button class="btn" type="button" data-act="simactadd" data-kind="akt">＋ Sælg aktiver / hæv opsparing</button>'+(lnOk.length?'<button class="btn" type="button" data-act="simactadd" data-kind="pay">＋ Indfri et lån helt</button>':'')+'</div></section>'}
   // advarsler
+  {const W=[];if(KB.neg)W.push('Opsparingen går i minus i <b>'+mLabel(KB.neg.ym,true)+'</b> ('+kr(KB.neg.os)+'). Der mangler penge til handlingerne.');
+   else if(KB.short&&!(KA.short&&KA.short.ym===KB.short.ym))W.push('I <b>'+mLabel(KB.short.ym,true)+'</b> er der kun '+kr(KB.short.os)+' på opsparingen, men '+kr(KB.short.earm)+' er sat af til målene (ferie m.m.). Målene bliver brugt til lånene.');
+   if(KB.bkNeg)W.push('Budgetkontoen går i minus i <b>'+mLabel(KB.bkNeg.ym,true)+'</b> ('+kr(KB.bkNeg.bk)+'). Lån mindre, eller betal hurtigere tilbage.');
+   if(W.length)h+='<div class="callout warn">'+W.map(w=>'<p>'+w+'</p>').join('')+'</div>'}
   const carB=B.rows.find(r=>r.l.car);
   if(carB&&simHas(carB.l.known)&&knownAt(carB.l,B0.po.month)==null)h+='<div class="callout warn"><p>Den kendte indfrielse for '+esc(carB.l.name)+' gælder for '+mLabel(carB.l.knownYm,true)+', men simuleringen sælger i '+mLabel(B0.po.month,true)+'. Derfor er restgælden <b>beregnet</b> i stedet. Skriv en ny kendt indfrielse i simuleringen, hvis du har den.</p></div>';
   // resultat
@@ -1442,7 +1475,7 @@ function vSim(){
   const fmtM=(a,b)=>{if(!a||!b)return '<span class="muted">–</span>';const d=mDiff(a,b);if(!d)return '<span class="muted">0</span>';return '<span class="'+(d<0?'pos':'neg')+'">'+(d>0?'+':'−')+Math.abs(d)+' mdr.</span>'};
   const row=(lbl,a,b,good,bold)=>'<tr'+(bold?' style="font-weight:600"':'')+'><td>'+lbl+'</td><td class="r num">'+kr(a)+'</td><td class="r num">'+kr(b)+'</td><td class="r num">'+fmtD(b-a,good)+'</td></tr>';
   const mrow=(lbl,a,b,bold)=>'<tr'+(bold?' style="font-weight:600"':'')+'><td>'+lbl+'</td><td class="r">'+(a?mLabel(a,true):'aldrig')+'</td><td class="r">'+(b?mLabel(b,true):'aldrig')+'</td><td class="r">'+fmtM(a,b)+'</td></tr>';
-  h+='<section class="panel"><h2>2. Resultat</h2><div class="tablewrap"><table class="simres"><thead><tr><th>Beregning</th><th class="r">Nu</th><th class="r">Simulering</th><th class="r">Forskel</th></tr></thead><tbody>';
+  h+='<section class="panel"><h2>3. Resultat</h2><div class="tablewrap"><table class="simres"><thead><tr><th>Beregning</th><th class="r">Nu</th><th class="r">Simulering</th><th class="r">Forskel</th></tr></thead><tbody>';
   h+='<tr class="grp"><td colspan="4">Salget</td></tr>';
   h+=row('Salgspris minus omkostninger',A.cash0,B.cash0,'high');
   h+=row('Billånet indfries med',A.used,B.used,null);
@@ -1457,14 +1490,26 @@ function vSim(){
     h+=mrow(esc(ra.l.name)+': færdig',ea,eb);
     if(ra.rest>0.5||rb.rest>0.5)h+=row(esc(ra.l.name)+': restgæld efter salget',ra.rest||0,rb.rest||0,'low')}
   h+=mrow('Gældfri – alle lån betalt',sa.free,sb.free,1);
+  h+='<tr class="grp"><td colspan="4">Konti</td></tr>';
+  h+=row('Opsparing i dag',KA.today,KB.today,null);
+  h+=row('Opsparing, laveste saldo (næste 3 år)',KA.osLow.v,KB.osLow.v,'high');
+  {const t=k=>k.osBack==='never-below'?'kommer ikke under':k.osBack?mLabel(k.osBack,true):'ikke inden 3 år';h+='<tr><td>Opsparingen er tilbage på dagens niveau</td><td class="r">'+t(KA)+'</td><td class="r">'+t(KB)+'</td><td class="r">'+(KA.osBack&&KB.osBack&&KA.osBack!=='never-below'&&KB.osBack!=='never-below'?fmtM(KA.osBack,KB.osBack):'<span class="muted">–</span>')+'</td></tr>'}
+  h+=row('Budgetkonto, laveste saldo (næste 3 år)',KA.bkLow.v,KB.bkLow.v,'high');
+  if(KA.hasBud||KB.hasBud){const t=k=>!k.hasBud?'intet lån':k.bkBack?mLabel(k.bkBack,true):'ikke inden 3 år';h+='<tr><td>Lånet fra Budgetkontoen er betalt tilbage</td><td class="r">'+t(KA)+'</td><td class="r">'+t(KB)+'</td><td class="r"><span class="muted">–</span></td></tr>'}
+  if(KA.akt0!=null)h+=row('Aktiver efter salg',KA.aktEnd||0,KB.aktEnd||0,null);
   h+='</tbody></table></div>';
   h+='<p class="muted" style="font-size:13px;margin-top:10px"><b>Sådan er det regnet:</b> Begge kolonner regnes af Gæld-planen, samme beregning som under Gæld. Billånet betaler månedens ydelse og indfries så af salget (med den <b>kendte indfrielse</b>, når den gælder for salgsmåneden). Resten af salget, opsparingen i dag og det, Fordeling sætter på opsparingen hver måned, går til lånene i rækkefølgen under Gældfri-plan. Når et lån er væk, går dets ydelse videre. Rente pr. måned = årsrente ÷ 12. <b>Renter i alt</b> tæller fra i dag, til hvert lån er betalt.</p></section>';
+  // konti måned for måned
+  {const n=24;const ra=KA.rows.slice(0,n),rb=KB.rows.slice(0,n);const N=v=>v==null?'–':nf0.format(Math.round(v));const c=(l,v,neg)=>'<td class="r'+(neg?' neg':'')+'" data-l="'+l+'">'+N(v)+'</td>';
+   h+='<section class="panel"><h2>4. Konti måned for måned</h2><p class="sub">Saldo ultimo. Opsparing = samme tal som Overblik → Opsparing. Budgetkonto = samme som Likviditet. Gæld = restgæld på lånene i simuleringen.</p><div class="tablewrap"><table class="gdt gdt2"><thead><tr><th>Måned</th><th class="r">Opsparing nu</th><th class="r">Opsparing sim.</th><th class="r">Budgetkonto nu</th><th class="r">Budgetkonto sim.</th><th class="r">Gæld nu</th><th class="r">Gæld sim.</th></tr></thead><tbody>'+
+     ra.map((a,i)=>{const b=rb[i]||{};return '<tr><td>'+mLabel(a.ym)+'</td>'+c('Opsparing nu',a.os,a.os<-0.5)+c('Opsparing sim.',b.os,b.os<-0.5)+c('Budgetkonto nu',a.bk,a.bk<-0.5)+c('Budgetkonto sim.',b.bk,b.bk<-0.5)+c('Gæld nu',a.debt)+c('Gæld sim.',b.debt)+'</tr>'}).join('')+'</tbody></table></div></section>'}
   // knapper
   const dirty=simDirty();
-  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>3. Gem eller nulstil</h2><p class="sub"><b>Gem som plan</b> skriver simuleringens tal ind i stamdata under Lån og bilsalg (og et ekstra engangsafdrag lægges til lånet). Så bliver de til det nye "Nu".'+(po.applied?' Bilsalget er allerede gennemført i budgettet: tryk Fortryd og Gennemfør igen under Lån og bilsalg, så budgettet følger med.':'')+'</p></div><div class="row" style="gap:6px"><button class="btn" type="button" data-act="simreset"'+(dirty?'':' disabled')+'>Nulstil</button><button class="btn primary" type="button" data-act="simsave"'+(dirty?'':' disabled')+'>Gem som plan</button></div></section>';
+  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>5. Gem eller nulstil</h2><p class="sub"><b>Gem som plan</b> skriver simuleringens tal ind i stamdata under Lån og bilsalg, og handlingerne lægges i Gældfri-planen. Så viser Gæld, Opsparing, Likviditet og Pengestrøm dem. Så bliver de til det nye "Nu".'+(po.applied?' Bilsalget er allerede gennemført i budgettet: tryk Fortryd og Gennemfør igen under Lån og bilsalg, så budgettet følger med.':'')+'</p></div><div class="row" style="gap:6px"><button class="btn" type="button" data-act="simreset"'+(dirty?'':' disabled')+'>Nulstil</button><button class="btn primary" type="button" data-act="simsave"'+(dirty?'':' disabled')+'>Gem som plan</button></div></section>';
   return h;
 }
-function simSave(){const sm=simObj();const po=payoffObj();const st=S.settings;if(simHas(sm.monthly))gpObj().monthly=sm.monthly;
+function simSave(){const sm=simObj();const po=payoffObj();const st=S.settings;const gp=gpObj();if(simHas(sm.monthly))gp.monthly=sm.monthly;
+  gp.acts=(gp.acts||[]).concat(sm.acts.filter(a=>a.kind==='pay'?a.loan&&a.ym:+a.amt>0&&a.ym).map(a=>Object.assign({},a,{id:'h'+Date.now().toString(36)+Math.floor(Math.random()*1e4)})));
   for(const k of ['price','saleCost','month'])if(simHas(sm[k]))po[k]=sm[k];
   for(const l of (st.loans||[])){const o=sm.loans[l.id];if(!o||!simIn(l))continue;
     for(const k of ['rate'])if(simHas(o[k]))l[k]=o[k];
@@ -1625,6 +1670,15 @@ function budgetSurplus(ym){const y=+ym.slice(0,4),m=mNum(ym);let s=0;for(const c
 /* Det, Fordeling netto sætter på opsparingen i måneden (til mål + overskud − målenes forbrug). Samme tal som Opsparing bruger, så pengene ikke tælles to gange. */
 function gpBase(ym){const y=+ym.slice(0,4),i=mNum(ym)-1;S._pc=S._pc||{};const P=S._pc[y]||(S._pc[y]=planCalc(y));return P.osIn[i]-P.osOut[i]}
 function gpCash(){const gp=gpObj();if(gp.cash!=null&&gp.cash!=='')return {v:+gp.cash||0,src:'du',d:''};let v=0,d='';for(const a of osAccs()){const x=accSaldo(a.no);if(x){v+=x.s;if(x.d>d)d=x.d}}return {v,src:d?'import':'ingen',d}}
+/* Handlinger (gplan.acts, og sim.acts i Simulering): {id, kind:'bud'|'akt'|'pay', amt, ym, loan, rep, repYm}
+   bud = lån fra Budgetkontoen til lånene (betales evt. tilbage fra opsparingen med rep pr. md fra repYm),
+   akt = sælg aktiver / hæv anden opsparing til lånene, pay = indfri et lån helt i måneden (betales af opsparingen). */
+const ACT_KIND={bud:'Lån fra Budgetkontoen',akt:'Sælg aktiver / hæv anden opsparing',pay:'Indfri et lån helt'};
+function gpActs(){const g=S.settings.gplan;return (g&&g.acts)||[]}
+/* det, der stadig skyldes Budgetkontoen ved udgangen af måneden ym */
+function actOut(a,ym){if(a.kind!=='bud'||!(+a.amt>0)||!a.ym||ym<a.ym)return 0;const amt=+a.amt;const r0=a.repYm&&a.repYm>a.ym?a.repYm:addM(a.ym,1);
+  if(!(+a.rep>0)||ym<r0)return amt;return Math.max(0,amt-(mDiff(r0,ym)+1)*(+a.rep))}
+const actsOut=(acts,ym)=>acts.reduce((s,a)=>s+actOut(a,ym),0);
 function gpCalc(priceOverride,until,sc){
   const st=S.settings;const gp=gpObj();const loans=((sc&&sc.loans)||st.loans||[]).filter(l=>l.bal!=null&&l.bal!=='');const po0=(sc&&sc.po)||payoffObj();const po=priceOverride!=null?Object.assign({},po0,{price:priceOverride}):po0;
   const order=gp.order.map(id=>loans.find(l=>l.id===id)).filter(Boolean);
@@ -1633,34 +1687,38 @@ function gpCalc(priceOverride,until,sc){
   const stopSum=car?(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0):0;const fb=car?poFribil():0;
   let pool=Math.max(0,gpCash().v-(+gp.buffer||0));const rows=[];let freed=0,carEff=0;const fvMonthly=loans.reduce((s,l)=>s+fvExtraFor(l.id),0);
   const goals=st.goals||[];const gbal=goals.map(g=>+g.start||0);
+  const acts=(sc&&sc.acts)||gpActs();const cash0v=gpCash().v;const pool0=pool;
   const lumpInfo={};let ym=addM(CUR,1);
   for(let i=0;i<120;i++){
     const base=sc&&sc.monthly!=null&&sc.monthly!==''?+sc.monthly:gp.monthly!=null&&gp.monthly!==''?+gp.monthly:gpBase(ym);
     let inflow=base+freed+carEff+fvMonthly;let lump=0;const det={};for(const x of S0)det[x.l.id]={pri:x.bal,rent:0,yd:0,sale:0};
     for(const x of (gp.lumps||[]))if(x.ym===ym)lump+=+x.amt||0;
+    let actBud=0,actAkt=0,repay=0;for(const a of acts){if(a.ym===ym&&+a.amt>0){if(a.kind==='bud')actBud+=+a.amt;else if(a.kind==='akt')actAkt+=+a.amt}if(a.kind==='bud'&&ym>a.ym)repay+=actOut(a,addM(ym,-1))-actOut(a,ym)}
+    lump+=actBud+actAkt;
     // salg af bil: billånet indfries af salget, resten går i puljen
     if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;x.int+=it;x.salePaid=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
       lump+=rest;if(!carApplied){carEff=stopSum-fb;inflow+=carEff}}
-    pool+=inflow+lump;
+    pool+=inflow+lump-repay;
     {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
     // faste ydelser og renter
     for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.int+=it;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
     const pays={};let saving=null;
     const avail=pool-earm;
     // engangsafdrag på lånene (betales af puljen)
-    for(const x of S0){if(x.paid||x.bal<=0){for(const q of (x.l.lumps||[]))if(q.ym===ym)lumpInfo[q.id]={done:true};continue}let once=0;for(const q of (x.l.lumps||[]))if(q.ym===ym){once+=+q.amt||0;lumpInfo[q.id]={avail:pool-earm,after:pool-earm-Math.min(+q.amt||0,x.bal)}}if(!once)continue;const p=Math.min(once,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}}
+    for(const x of S0){const pq=acts.filter(a=>a.kind==='pay'&&a.loan===x.l.id&&a.ym===ym);if(x.paid||x.bal<=0){for(const q of (x.l.lumps||[]))if(q.ym===ym)lumpInfo[q.id]={done:true};for(const q of pq)lumpInfo[q.id]={done:true};continue}let once=0;for(const q of (x.l.lumps||[]))if(q.ym===ym){once+=+q.amt||0;lumpInfo[q.id]={avail:pool-earm,after:pool-earm-Math.min(+q.amt||0,x.bal)}}
+      for(const q of pq){const need=x.bal+(+x.l.cost||0);once=Math.max(once,need);lumpInfo[q.id]={avail:pool-earm,after:pool-earm-need,need}}if(!once)continue;const p=Math.min(once,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}}
     // ekstra afdrag i rækkefølge; lån med 'spar op' indfries først, når puljen dækker restgæld + omkostning
     if(ym>=gpStart)for(const x of S0.filter(z=>z.inPlan).sort((a,b)=>order.indexOf(a.l)-order.indexOf(b.l))){if(x.paid||x.bal<=0)continue;
       if(lnSave(x.l)){const need=x.bal+(+x.l.cost||0);if(pool-earm>=need){pool-=need;pays[x.l.id]=(pays[x.l.id]||0)+need;x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm;continue}saving={id:x.l.id,need,have:Math.max(0,pool-earm)};break}
       if(pool-earm<=0)break;const p=Math.min(pool-earm,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}}
-    rows.push({ym,det,base,inflow,lump,pays,saving,avail,earm,adj:inflow-base,pool,debt:S0.filter(z=>z.inPlan).reduce((s,z)=>s+z.bal,0),bals:Object.fromEntries(S0.map(z=>[z.l.id,z.bal]))});
+    rows.push({ym,det,base,inflow,lump,actBud,actAkt,repay,budOwed:actsOut(acts,ym),sal:pool+(cash0v-pool0),pays,saving,avail,earm,adj:inflow-base,pool,debt:S0.filter(z=>z.inPlan).reduce((s,z)=>s+z.bal,0),bals:Object.fromEntries(S0.map(z=>[z.l.id,z.bal]))});
     if(S0.filter(z=>z.inPlan).every(z=>z.paid)&&i>=2&&(!until||ym>=until))break;
     ym=addM(ym,1);
   }
   /* lån, der ikke er væk, når planen stopper: regn videre med den faste ydelse */
   const lastYm=rows.length?rows[rows.length-1].ym:CUR;
   for(const z of S0){z.end=z.paid;if(!z.paid&&z.bal>0.5){const e=simL(z.l,z.bal,addM(lastYm,1),0);z.end=isFinite(e.n)?addM(lastYm,e.n):null;z.int+=isFinite(e.int)?e.int:0;z.intInf=!isFinite(e.int)}}
-  return {rows,S0,order,pool,car,carLoan,fvMonthly,gp,po,lumpInfo}}
+  return {rows,S0,order,pool,car,carLoan,fvMonthly,gp,po,lumpInfo,acts,cash0v}}
 function gpChart(R){
   const rows=R.rows;if(rows.length<2)return '';const W=760,H=220,L=64,Rr=12,T=12,B=30;const mx=Math.max(1,...rows.map(r=>r.debt),R.S0.filter(z=>z.inPlan).reduce((s,z)=>s+(+z.l.bal||0),0));
   const x=i=>L+(W-L-Rr)*(i/(rows.length-1)),y=v=>T+(H-T-B)*(1-v/mx);let s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Restgæld på planens lån">';
@@ -1707,6 +1765,7 @@ function vPlan(){
   h+='<div class="tablewrap"><table class="gpt"><thead><tr><th>Måned</th><th class="r">Til lån</th><th>Ekstra afdrag</th><th class="r">Restgæld</th><th class="r">Pulje</th></tr></thead><tbody>'+
     R.rows.map(r=>'<tr><td>'+mLabel(r.ym)+'</td><td class="r num '+(r.inflow+r.lump<0?'neg':'')+'">'+kr(r.inflow+r.lump)+(r.lump?'<div class="muted" style="font-size:11.5px">heraf engang '+kr(r.lump)+'</div>':'')+'</td><td style="font-size:13px">'+((Object.entries(r.pays).filter(([,v])=>v>0.5).map(([id,v])=>{const l=loans.find(q=>q.id===id)||{};return (lnSave(l)?'<b>Indfri</b> ':'')+esc(l.name||'')+' '+kr(v)}).join('<br>'))+(r.saving?'<div class="muted">Spar op til '+esc((loans.find(q=>q.id===r.saving.id)||{}).name||'')+': '+kr(r.saving.have)+' af '+kr(r.saving.need)+'</div>':'')||'<span class="muted">–</span>')+'</td><td class="r num">'+kr(r.debt)+'</td><td class="r num '+(r.pool<-0.5?'neg':'')+'">'+kr(r.pool)+(r.pool<-0.5?'<div style="font-size:11.5px">under bufferen</div>':'')+(r.earm>0.5?'<div class="muted" style="font-size:11.5px">heraf til mål '+kr(r.earm)+'</div>':'')+'</td></tr>').join('')+'</tbody></table></div>';
   h+='<p class="muted" style="font-size:13px">Overslag: renter regnes pr. måned, og overskuddet tager budgettet for gode varer. Er budgettet ikke opdateret med løn, fritvalg og bilsalg, så tryk først “Brug i budgettet” under Løn og skat og “Gennemfør” under Lån – eller skriv et fast beløb i “Til lån hver måned”.</p>';
+  {const A=gpActs();if(A.length)h+='<section class="panel"><h2>Handlinger i planen</h2><p class="sub">Gemt fra Simulering. De er med i Gæld, Opsparing, Likviditet og Pengestrøm.</p>'+A.map(a=>{const li=R.lumpInfo[a.id];const ln=(S.settings.loans||[]).find(l=>l.id===a.loan);return '<div class="row spread" style="border-top:1px solid var(--line);padding:8px 0"><span><b>'+esc(ACT_KIND[a.kind])+'</b> · '+(a.kind==='pay'?esc(ln?ln.name:'lån')+(li&&li.need?' ca. '+kr(li.need):''):kr(+a.amt||0))+' i '+mLabel(a.ym,true)+(a.kind==='bud'&&+a.rep?' · betales tilbage med '+kr(+a.rep)+' pr. md fra '+mLabel(a.repYm&&a.repYm>a.ym?a.repYm:addM(a.ym,1),true):'')+(a.kind==='pay'&&li&&!li.done&&li.after<-0.5?' <span class="pill bad">Opsparingen mangler '+kr(-li.after)+'</span>':'')+'</span><button class="x" type="button" data-act="gpactdel" data-id="'+a.id+'" aria-label="Fjern handling">✕</button></div>'}).join('')+'</section>'}
   return h;
 }
 function gpMove(id,d){const o=gpObj().order;const i=o.indexOf(id),j=i+d;if(i<0||j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];markDirty('settings');renderAll(true)}
@@ -1728,9 +1787,10 @@ function vGaeld(){
   h+='<div class="kpis">'+R.order.map(l=>{const z=R.S0.find(q=>q.l===l);return kpi(esc(l.name),z&&z.paid?(lnSave(l)?'Indfries ':'Væk ')+mLabel(z.paid):'Ikke inden 10 år','Restgæld i dag '+kr(+l.bal||0)+(l.rate!=null?' · '+String(lnRate(l)).replace('.',',')+' %':''),z&&z.paid?'pos':'neg')}).join('')+'</div>';
   // pengene til ekstra afdrag
   const max=36;const rows=R.rows.slice(0,max);let prev=Math.max(0,C.v-buf);
-  h+='<section class="panel"><h2>Pengene til ekstra afdrag</h2><p class="sub">Start: opsparing <b>'+kr(C.v)+'</b> ('+(C.src==='du'?'skrevet af dig':C.src==='import'?'fra import '+C.d.split('-').reverse().join('-'):'ingen saldo')+') minus buffer '+kr(buf)+' = <b>'+kr(prev)+'</b> til planen. Hver måned: primo + overskud + frigjort + engangsbeløb − til lån = ultimo. Ekstra afdrag starter i '+mLabel(start,true)+'.</p>'+
-    '<div class="tablewrap"><table class="gdt"><thead><tr><th>Måned</th><th class="r">Primo</th><th class="r">Fra Fordeling til opsparingen</th><th class="r">Frigjort ydelse, fritvalg m.m.</th><th class="r">Bilsalg og engangsbeløb</th><th class="r">Til lån</th><th class="r">Ultimo</th><th class="r">Heraf til mål</th></tr></thead><tbody>'+
-    rows.map(r=>{const p=Object.values(r.pays).reduce((s,v)=>s+v,0);const o='<tr><td>'+mLabel(r.ym)+'</td>'+td('Primo',prev)+td('Overskud',r.base,r.base<0?'neg':'')+td('Frigjort m.m.',r.inflow-r.base)+td('Bilsalg, engang',r.lump)+td('Til lån',-p)+td('Ultimo',r.pool,r.pool<-0.5?'neg':'')+td('Til mål',r.earm)+'</tr>';prev=r.pool;return o}).join('')+'</tbody></table></div>'+
+  const hasRep=rows.some(r=>r.repay>=0.5);
+  h+='<section class="panel"><h2>Pengene til ekstra afdrag</h2><p class="sub">Start: opsparing <b>'+kr(C.v)+'</b> ('+(C.src==='du'?'skrevet af dig':C.src==='import'?'fra import '+C.d.split('-').reverse().join('-'):'ingen saldo')+') minus buffer '+kr(buf)+' = <b>'+kr(prev)+'</b> til planen. Hver måned: primo + overskud + frigjort + engangsbeløb'+(hasRep?' − tilbage til Budgetkontoen':'')+' − til lån = ultimo. Ekstra afdrag starter i '+mLabel(start,true)+'.</p>'+
+    '<div class="tablewrap"><table class="gdt"><thead><tr><th>Måned</th><th class="r">Primo</th><th class="r">Fra Fordeling til opsparingen</th><th class="r">Frigjort ydelse, fritvalg m.m.</th><th class="r">Bilsalg, engangsbeløb, Budgetkonto og aktiver</th>'+(hasRep?'<th class="r">Tilbage til Budgetkontoen</th>':'')+'<th class="r">Til lån</th><th class="r">Ultimo</th><th class="r">Heraf til mål</th></tr></thead><tbody>'+
+    rows.map(r=>{const p=Object.values(r.pays).reduce((s,v)=>s+v,0);const o='<tr><td>'+mLabel(r.ym)+'</td>'+td('Primo',prev)+td('Overskud',r.base,r.base<0?'neg':'')+td('Frigjort m.m.',r.inflow-r.base)+td('Bilsalg m.m.',r.lump)+(hasRep?td('Til Budgetkonto',-r.repay):'')+td('Til lån',-p)+td('Ultimo',r.pool,r.pool<-0.5?'neg':'')+td('Til mål',r.earm)+'</tr>';prev=r.pool;return o}).join('')+'</tbody></table></div>'+
     (R.rows.length>max?'<p class="muted" style="font-size:13px">Viser de første '+max+' måneder.</p>':'')+'</section>';
   // pr. lån
   const list=[...(R.carLoan&&R.car?[R.carLoan.l]:[]),...R.order.filter(l=>!(R.carLoan&&R.car&&l===R.carLoan.l))];
@@ -1857,12 +1917,12 @@ function osActual(ym){const accs=osAccs();let i=0,o=0,sal=null;for(const a of ac
   return {i,o,sal:any?tot:null}}
 /* Fremtiden kun fra budgettet: starter fra saldoen i dag og følger Fordeling (til mål + overskud) og målenes forbrug */
 /* Afdrag og bilsalg fra Gæld-planen går ind og ud af opsparingen (samme pulje som gpCalc), så pengene kun tælles én gang */
-function osGaeld(y){const st=S.settings;if(!st.gplan||!(st.loans||[]).some(l=>l.bal!=null&&l.bal!==''))return {};const R=gpCalc(null,y+'-12');const o={};for(const r of R.rows)o[r.ym]={gin:r.lump+(r.inflow-r.base),gout:Object.values(r.pays).reduce((s,v)=>s+v,0),r};return o}
+function osGaeld(y){const st=S.settings;if(!st.gplan||!(st.loans||[]).some(l=>l.bal!=null&&l.bal!==''))return {};const R=gpCalc(null,y+'-12');const o={};for(const r of R.rows)o[r.ym]={gin:r.lump+(r.inflow-r.base),gout:Object.values(r.pays).reduce((s,v)=>s+v,0)+r.repay,r};return o}
 function osProj(y){const goals=S.settings.goals||[];let sal=0;const GD=osGaeld(y);for(const a of osAccs()){const x=accSaldo(a.no);if(x)sal+=x.s}
   const gb=goals.map(g=>+g.start||0);const out={},Pc={};let ym=addM(CUR,1);const end=y+'-12';
   while(ym<=end){const yy=+ym.slice(0,4),i=mNum(ym)-1;const P=Pc[yy]||(Pc[yy]=planCalc(yy));
     const gd=GD[ym]||{gin:0,gout:0};sal+=P.osIn[i]-P.osOut[i]+gd.gin-gd.gout;goals.forEach((g,k)=>{gb[k]=Math.max(0,gb[k]+gPm(g,yy)-goalUse(g,yy)[i])});
-    out[ym]={sal,gin:gd.gin,gout:gd.gout,earm:gb.reduce((s,v)=>s+v,0)};ym=addM(ym,1)}
+    out[ym]={sal,gin:gd.gin,gout:gd.gout,rep:gd.r?gd.r.repay:0,earm:gb.reduce((s,v)=>s+v,0)};ym=addM(ym,1)}
   return out}
 function vOps(){
   const st=S.settings;const y=S.ui.budgetYear;const P=planCalc(y);const goals=st.goals||[];const accs=osAccs();
@@ -1885,7 +1945,7 @@ function vOps(){
     line('Faktisk ind <span class="muted">· bank</span>',x=>x.past?x.act.i:null)+
     '<tr class="grp"><td colspan="13">Ud</td></tr>'+
     goals.map(g=>line(esc(g.name)+' <span class="muted">· mål</span>',x=>{const u=goalUse(g,y)[x.m-1];return u?-u:0},'',1)).join('')+
-    (rows.some(x=>x.r&&x.r.gout>=0.5)?'<tr><td><b>Til lån</b> <span class="muted">· Gæld</span></td>'+rows.map(x=>x.r?'<td class="m has neg">'+(x.r.gout>=0.5?xb('osg|'+x.ym,nf0.format(-Math.round(x.r.gout))):'')+'</td>':'<td class="m"><span class="muted">–</span></td>').join('')+'</tr>':'')+
+    (rows.some(x=>x.r&&x.r.gout>=0.5)?'<tr><td><b>Til lån'+(rows.some(x=>x.r&&x.r.rep>=0.5)?' og tilbage til Budgetkontoen':'')+'</b> <span class="muted">· Gæld</span></td>'+rows.map(x=>x.r?'<td class="m has neg">'+(x.r.gout>=0.5?xb('osg|'+x.ym,nf0.format(-Math.round(x.r.gout))):'')+'</td>':'<td class="m"><span class="muted">–</span></td>').join('')+'</tr>':'')+
     line('Faktisk ud <span class="muted">· bank</span>',x=>x.past?-x.act.o:null,'',1)+
     '<tr class="grp"><td colspan="13">Saldo sidst i måneden</td></tr>'+
     line('<b>Skal mindst stå</b> <span class="muted">· sat af til mål</span>',x=>x.r?x.r.earm:null)+
@@ -2294,8 +2354,11 @@ document.addEventListener('click',e=>{
     case 'start':startOwn();toast('Dit eget budget er startet – skriv beløbene ind');S.ui.tab='budget';renderAll();break;
     case 'goimport':S.ui.tab='import';renderAll();break;
     case 'tab':S.ui.tab=a.dataset.tab;renderAll();break;
-    case 'simreset':S.settings.sim={loans:{},hide:simObj().hide};markDirty('settings');renderAll(true);toast('Simuleringen er nulstillet');break;
+    case 'simreset':S.settings.sim={loans:{},hide:simObj().hide,acts:[]};markDirty('settings');renderAll(true);toast('Simuleringen er nulstillet');break;
     case 'simsave':simSave();break;
+    case 'simactadd':{const sm=simObj();const k=a.dataset.kind;const ln=(S.settings.loans||[]).find(l=>l.bal!=null&&l.bal!==''&&!l.car);sm.acts.push({id:'s'+Date.now().toString(36),kind:k,amt:null,ym:addM(CUR,k==='pay'?3:1),loan:k==='pay'&&ln?ln.id:null,rep:null,repYm:null});markDirty('settings');renderAll(true);break}
+    case 'simactdel':{simObj().acts.splice(+a.dataset.i,1);markDirty('settings');renderAll(true);break}
+    case 'gpactdel':{const gp=gpObj();gp.acts=(gp.acts||[]).filter(x=>x.id!==a.dataset.id);markDirty('settings');renderAll(true);toast('Handlingen er fjernet fra planen');break}
     case 'mprev':S.ui.month=addM(S.ui.month,-1);renderAll(true);break;
     case 'mnext':S.ui.month=addM(S.ui.month,1);renderAll(true);break;
     case 'ytd0':S.ui.ytd=false;renderAll(true);break;
@@ -2421,6 +2484,7 @@ document.addEventListener('change',e=>{
   if(el.dataset.tp){const p=taxObj().persons.find(x=>x.id===el.dataset.tp);if(p){const k=el.dataset.tk;if(k==='name')p.name=el.value.trim()||p.name;else if(k==='cat'||k==='fvLoan')p[k]=el.value;else{const v=el.value.trim()===''?null:parseAmt(el.value);p[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender()}return}
   if(el.dataset.tm){taxObj().month=el.value;markDirty('settings');laterRender();return}
   if(el.dataset.simhide){const sm=simObj();const id=el.dataset.simhide;sm.hide=sm.hide.filter(x=>x!==id);if(!el.checked)sm.hide.push(id);markDirty('settings');laterRender();return}
+  if(el.dataset.sa!=null){const a=simObj().acts[+el.dataset.sa];if(a){const k=el.dataset.sf;if(k==='ym'||k==='repYm'||k==='loan')a[k]=el.value||null;else{const v=el.value.trim()===''?null:parseAmt(el.value);a[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender()}return}
   if(el.dataset.sim){const sm=simObj();const k=el.dataset.sim;if(k==='month')sm.month=el.value||null;else{const v=el.value.trim()===''?null:parseAmt(el.value);sm[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender();return}
   if(el.dataset.siml){const sm=simObj();const o=sm.loans[el.dataset.siml]=sm.loans[el.dataset.siml]||{};const k=el.dataset.simf;if(k==='lumpYm')o.lumpYm=el.value;else{const v=el.value.trim()===''?null:parseAmt(el.value);o[k]=v==null||isNaN(v)?null:Math.abs(v)}markDirty('settings');laterRender();return}
   if(el.dataset.ln){const l=(S.settings.loans||[]).find(x=>x.id===el.dataset.ln);if(l){const k=el.dataset.lf;
