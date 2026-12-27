@@ -30,6 +30,10 @@ Trin:
    - `vGaeld()`: "mangler for at indfri <første lån> efter startmåneden", tabellen "Pengene til ekstra afdrag" (primo + overskud + frigjort + engangsbeløb − til lån = ultimo) og én tabel pr. lån (primo, renter, ydelse, salg, ekstra, ultimo). Tallene kommer fra `gpCalc().rows[].det`.
    - "Opsparing i dag" i Gældfri-planen (`gpCash()`): Lars' eget tal, ellers saldoen på opsparingskontiene fra seneste import.
    - Årstal vælges kun i toppen (`#gYear`). Siderne har ingen årsknapper.
+5. ✅ (2026-12-27) **Klik på et tal og se udregningen.** `xb(nøgle, tekst)` gør et tal klikbart. `xpCalc(nøgle)` giver linjerne, og `xpOpen` viser dem i boksen `#xp` (bund-ark på mobil). Linjer med `›` kan bores ned i (med Tilbage). "Ret" fører til den rigtige side, og på Stamdata → Budget lyser posten op med fokus i beløbsfeltet (`xpRet`).
+   - Nøgler i Pengestrøm: `inc`, `bud`, `budc`, `mad`, `div`, `save`, `lon`, `left`, `free` + `|år|måned` (0 = året).
+   - Nøgler i Budget mod forbrug: `ovb|kat` (budget), `ova|kat` (bankposter), `ovr|kat` (rest), `ovgb|gruppe`.
+   - Lars' regel: et tal uden vej til udregningen opfattes som en fejl. Nye resultattal skal have en `xb`-nøgle.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
