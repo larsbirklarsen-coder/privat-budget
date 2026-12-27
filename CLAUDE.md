@@ -34,6 +34,7 @@ Trin:
    - Nøgler i Pengestrøm: `inc`, `bud`, `budc`, `mad`, `div`, `save`, `lon`, `left`, `free` + `|år|måned` (0 = året).
    - Nøgler i Budget mod forbrug: `ovb|kat` (budget), `ova|kat` (bankposter), `ovr|kat` (rest), `ovgb|gruppe`.
    - Lars' regel: et tal uden vej til udregningen opfattes som en fejl. Nye resultattal skal have en `xb`-nøgle.
+6. ✅ (2026-12-27) **Indtægterne fordelt.** Pengestrøm har én linje pr. indtægtspost (løn Lars, løn Maria, fritvalg, børnepenge …) og "= Ind på Nemkontoen i alt". Nøglen `incc~<kategori>|år|måned` viser lønsedlen (`slipLines`), fritvalg og ekstra udbetalinger (`netParts`) eller budgetposten og advarer, hvis budgettet afviger fra udregningen. Løn og skat viser lønsedlen linje for linje.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
