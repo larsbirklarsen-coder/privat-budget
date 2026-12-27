@@ -502,7 +502,10 @@ function pickY(map,y){if(!map)return {found:false};let by=-Infinity,val;for(cons
 const goalUse=(g,y)=>{const p=pickY(g.useY,y==null?S.ui.budgetYear:y);const u=p.found?p.val:(g.use||[]);return Array.from({length:12},(_,i)=>+(u||[])[i]||0)};
 const goalPmSet=(g,y)=>{const p=pickY(g.pmY,y);return p.found?p.val:g.pm};
 /* 'Har allerede' gælder i år; de næste år starter med det forventede restbeløb fra året før */
-function goalStart(g,y){const c=TODAY.getFullYear();if(y<=c)return +g.start||0;const b=goalStart(g,y-1);const u=goalUse(g,y-1);const pm=gPm(g,y-1);return Math.max(0,b+12*pm-u.reduce((s,v)=>s+v,0))}
+/* Målets saldo 1. januar år y. Næste år regnes fra "Har allerede" (i dag) + kun de måneder, der er tilbage af i år */
+function goalStart(g,y){const c=TODAY.getFullYear();if(y<=c)return +g.start||0;const u=goalUse(g,y-1),pm=gPm(g,y-1);
+  if(y-1===c){const m0=TODAY.getMonth()+1;let b=+g.start||0;for(let m=m0+1;m<=12;m++)b+=pm-u[m-1];return Math.max(0,b)}
+  return Math.max(0,goalStart(g,y-1)+12*pm-u.reduce((s,v)=>s+v,0))}
 const gPm=(g,y)=>{y=y==null?(S.ui.budgetYear||TODAY.getFullYear()):y;const set=goalPmSet(g,y);if(set!=null&&set!=='')return +set||0;const u=goalUse(g,y),st=goalStart(g,y);let need=(u.reduce((s,v)=>s+v,0)-st)/12,cum=0;for(let k=1;k<=12;k++){cum+=u[k-1]||0;need=Math.max(need,(cum-st)/k)}return Math.max(0,Math.ceil(need/100)*100)};
 function budgetFor(cat,m,y){const gl=goalsFor(cat.id);if(gl){const yy=y==null?S.ui.budgetYear:y;return gl.reduce((s,g)=>s+goalUse(g,yy)[m-1],0)}const b=budObj(cat,y==null?S.ui.budgetYear:y);if(b.f==='m')return +((b.m||[])[m-1])||0;const amt=+b.amt||0,f=+b.f||1,s=+b.s||1;if(!amt)return 0;if(f===1)return amt;return (((m-s)%f)+f)%f===0?amt:0}
 
@@ -1783,7 +1786,7 @@ function gpChart(R){
   return s+'</svg>'}
 function vPlan(){
   const st=S.settings;const gp=gpObj();const loans=st.loans||[];const R=gpCalc();const months=Array.from({length:37},(_,i)=>addM(CUR,i+1));
-  let h='<div><h1>Gældfri-plan</h1><p class="sub">Alt, der er tilovers hver måned, bruges på lånene i den rækkefølge, du vælger. Når et lån er væk, går dets ydelse videre til det næste (sneboldmetoden). Overskuddet kommer fra dit budget, så ferie, gaver og andet er regnet med i de måneder, de koster. Pengene til opsparingsmålene (ferie, jul m.m. under Fordeling) bliver stående og bruges ikke på lånene.</p></div>';
+  let h='<div><h1>Gældfri-plan</h1><p class="sub">Alt, der er tilovers hver måned, bruges på lånene i den rækkefølge, du vælger. Når et lån er væk, går dets ydelse videre til det næste (sneboldmetoden). Overskuddet kommer fra dit budget, så ferie, gaver og andet er regnet med i de måneder, de koster. Pengene til opsparingsmålene (ferie, jul m.m.) sættes til side, som du vælger under “Spar op til mål” nedenfor.</p></div>';
   const miss=loans.filter(l=>gp.order.includes(l.id)&&(l.bal==null||l.bal===''));
   if(miss.length)h+='<div class="callout warn"><p>Skriv restgæld under <button class="btn ghost" style="padding:0 4px" type="button" data-act="tab" data-tab="laan">Lån</button> for: '+miss.map(l=>esc(l.name)).join(', ')+'.</p></div>';
   // resultat-kort
@@ -1944,7 +1947,7 @@ function vGoals(P,y){let h='';
   const ecats=S.settings.cats.filter(c=>G(c.g).type==='expense');S.ui.gOpen=S.ui.gOpen||{};
   const totPm=P.goals.reduce((s,o)=>s+o.pm,0),totUse=P.goals.reduce((s,o)=>s+o.use.reduce((a,v)=>a+v,0),0);
   const os=accList().filter(a=>accType(a.no)==='opsparing').map(a=>accSaldo(a.no)).filter(Boolean).reduce((s,x)=>s+x.s,0);
-  h+='<div class="panel"><div class="row spread"><div><h2>Opsparingsmål '+y+'</h2><p class="sub">Gælder kun '+y+' – vælg år øverst. Penge, der skal bruges senere – fx ferie, fødselsdage og jul. Appen finder selv det faste beløb pr. måned, så pengene er der, når de skal bruges. Pengene til målene bliver stående og bruges ikke i Gældfri-planen.</p></div><button class="btn" type="button" data-act="addgoal">＋ Nyt mål</button></div>'+
+  h+='<div class="panel"><div class="row spread"><div><h2>Opsparingsmål '+y+'</h2><p class="sub">Gælder kun '+y+' – vælg år øverst. Penge, der skal bruges senere – fx ferie, fødselsdage og jul. Appen finder selv det faste beløb pr. måned, så pengene er der, når de skal bruges. Under Gæld → Gældfri-plan vælger du, om pengene til målene først sættes til side, når et lån er væk.</p></div><button class="btn" type="button" data-act="addgoal">＋ Nyt mål</button></div>'+
     '<div class="kpis" style="margin-top:12px">'+kpi('Til målene hver måned',kr(totPm),'Sættes ind på Opsparing')+kpi('Bruges på et år',kr(totUse),P.goals.length+(P.goals.length===1?' mål':' mål'))+
     (accList().some(a=>accType(a.no)==='opsparing')?kpi('På opsparingskonti i dag',kr(os),'Skriv det som “Har allerede” på målene'):'')+'</div>';
   for(const o of P.goals){const g=o.g;let b=goalStart(g,y);const sal=o.use.map(u=>b=b+o.pm-u);const low=Math.min(...sal);const lowI=sal.indexOf(low);const open=S.ui.gOpen[g.id];
