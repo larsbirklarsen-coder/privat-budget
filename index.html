@@ -656,6 +656,7 @@ function renderAll(keepScroll){
   if(!S.settings)return;
   _domAcc=null;S._gpc=null;S._pc=null;S._lonEnd=null;S._dd=null;
   if(S.loaded&&!S.demo&&!S._fbFix){S._fbFix=1;if(dropFribilCat()){const t=S.settings.tax;if(t&&t.persons.some(p=>p.brutto&&p.cat))taxApply();else{markDirty('settings');renderAll(keepScroll)}toast('Skat af fri bil er flyttet fra Budgetkontoen ind i lønnen');return}}
+  if(S.loaded&&!S.demo&&!S._fvInh){S._fvInh=1;const t=S.settings.tax;if(t&&t.fvInh!==1&&t.persons.some(p=>p.brutto&&p.cat&&p.fvMonthsY)){t.fvInh=1;taxApply();toast('Fritvalget følger nu de måneder, du har valgt for de senere år');return}}
   if(S.loaded&&!S.demo&&!S._repaired){S._repaired=1;if(repairOutside())toast('Overførsler til lån og klassekasser tæller nu som udgifter')}
   const y=window.scrollY;
   const fk=focusKey(document.activeElement);
@@ -803,7 +804,7 @@ function planCalc(y){
   let ps=gl.reduce((s,o)=>s+o.start,0);const useTot=Array.from({length:12},(_,i)=>gl.reduce((s,o)=>s+o.use[i],0));const potSal=saveP.map((v,i)=>ps=ps+v-useTot[i]);
   const SB=budStart(y);const start=SB.v,buf=plan.buffer==null?6000:+plan.buffer||0;const year=bud.reduce((s,v)=>s+v,0);const bmin=+plan.bmin||0;
   /* Overførslen kommer sidste bankdag. Laveste saldo i måned k = primo − det, der trækkes før overførslen. Den skal holde sig over "laveste tilladte saldo". */
-  let need=(year+buf-start)/12,cum=0;for(let k=1;k<=12;k++){if(k>1)need=Math.max(need,(cum+pre[k-1]+bmin-start)/(k-1));cum+=bud[k-1];need=Math.max(need,(cum+bmin-start)/k)}
+  let need=Math.max(year/12,(year+buf-start)/12),cum=0;for(let k=1;k<=12;k++){if(k>1)need=Math.max(need,(cum+pre[k-1]+bmin-start)/(k-1));cum+=bud[k-1];need=Math.max(need,(cum+bmin-start)/k)}
   const auto=Math.max(0,Math.ceil(need/100)*100);const T=plan.fixed!=null&&plan.fixed!==''?+plan.fixed||0:auto;
   let s=start;const badj=Array.from({length:12},(_,i)=>-actsOut(gpActs(),y+'-'+pad(i+1)));const blow=z(),bsal=z(),bprim=z();
   for(let i=0;i<12;i++){bprim[i]=s+badj[i];blow[i]=s-pre[i]+badj[i];s=s+T-bud[i];bsal[i]=s+badj[i]}
@@ -948,8 +949,9 @@ function xpCalc(key){
     if(kind==='budc'){return {t:'Faste udgifter på Budgetkontoen · '+xWhen(y,m),sub:'Alle poster i budgettet, der betales fra Budgetkontoen.',lines:xCats(xRoleCats('budget'),y,m),tot:sm(P.bud),ret:[RB[0]]}}
     if(kind==='bud'){const n=ms.length;const fixed=plan.fixed!=null&&plan.fixed!=='';const L=[];
       if(fixed)L.push({l:'Fast beløb pr. md., skrevet af dig',v:P.T,note:'Feltet “Fast beløb pr. md.” under Fordeling'});
-      else{let need=(P.year+P.buf-P.start)/12,cum=0,kk=0,kind2='';for(let k=1;k<=12;k++){if(k>1){const nk=(cum+P.pre[k-1]+P.bmin-P.start)/(k-1);if(nk>need+0.001){need=nk;kk=k;kind2='pre'}}cum+=P.bud[k-1];const nk=(cum+P.bmin-P.start)/k;if(nk>need+0.001){need=nk;kk=k;kind2='ult'}}
+      else{let need=Math.max(P.year/12,(P.year+P.buf-P.start)/12),cum=0,kk=0,kind2='';for(let k=1;k<=12;k++){if(k>1){const nk=(cum+P.pre[k-1]+P.bmin-P.start)/(k-1);if(nk>need+0.001){need=nk;kk=k;kind2='pre'}}cum+=P.bud[k-1];const nk=(cum+P.bmin-P.start)/k;if(nk>need+0.001){need=nk;kk=k;kind2='ult'}}
         L.push({l:'Faste udgifter hele '+y,v:P.year,x:'budc|'+y+'|0'},{l:'+ Ekstra til overs for året',v:P.buf,note:'Feltet under Fordeling'},{l:'− Saldo ultimo december '+(y-1),v:-P.start,x:'bstart|'+y},{l:'= Skal dækkes på året',v:P.year+P.buf-P.start},{l:'÷ 12 måneder',v:(P.year+P.buf-P.start)/12});
+        if(!kk&&P.year/12>(P.year+P.buf-P.start)/12+0.001)L.push({l:'Men overførslen skal mindst dække årets faste udgifter: '+kr(P.year)+' ÷ 12',v:P.year/12,note:'Så saldoen ved årets udgang er mindst den samme som ved årets start, og næste år ikke skal betale tilbage'});
         if(kk){let c2=0;for(let k=1;k<kk;k++)c2+=P.bud[k-1];const n2=kind2==='pre'?kk-1:kk;if(kind2==='ult')c2+=P.bud[kk-1];else c2+=P.pre[kk-1];
           L.push({l:'Men '+(kind2==='pre'?'i '+MONL[kk-1]+' er der trukket '+kr(c2)+' i alt, før '+MONL[kk-1]+'s overførsel kommer ('+n2+' overførsel'+(n2>1?'er':'')+')':'januar–'+MONL[kk-1]+' koster '+kr(c2)),v:c2,x:'blow|'+y+'|'+kk},
             ...(P.bmin?[{l:'+ Laveste tilladte saldo',v:P.bmin,note:'Feltet under Fordeling'}]:[]),{l:'− Saldo ultimo december '+(y-1)+', delt på '+n2+' overførsel'+(n2>1?'er':''),v:(c2+P.bmin-P.start)/n2,note:'Så kontoen kan dække trækkene i alle måneder'})}
@@ -1674,8 +1676,8 @@ const exOn=(e,y)=>!e.y0||y>=+e.y0;
 function extrasNetIn(p,m,y){return (p.extras||[]).filter(e=>+e.m===m&&exOn(e,y)).reduce((s,e)=>s+netExtra(p,+e.amt||0,e.pens===false?0:pfLon(p,y)),0)}
 function extrasIn(p,m,y){return (p.extras||[]).filter(e=>+e.m===m&&exOn(e,y||S.ui.budgetYear)).reduce((s,e)=>s+(+e.amt||0),0)}
 const fvPctFor=(p,y)=>(p.fvPct2!=null&&y>=+(p.fvYear2||TODAY.getFullYear()+1))?+p.fvPct2:(+p.fvPct||0);
-/* udbetalingsmåneder pr. år (p.fvMonthsY[år]); år uden egen plan bruger den fælles (p.fvMonths) */
-const fvMonthsFor=(p,yy)=>((p.fvMonthsY&&p.fvMonthsY[yy])||p.fvMonths||[]).map(Number).filter(m=>m>=1&&m<=12).sort((a,b)=>a-b);
+/* udbetalingsmåneder pr. år (p.fvMonthsY[år]); år uden egne måneder bruger det seneste år før med egne måneder, ellers den fælles (p.fvMonths) */
+const fvMonthsFor=(p,yy)=>{const Y=p.fvMonthsY||{};const k=Object.keys(Y).map(Number).filter(v=>v<=yy&&Array.isArray(Y[v])).sort((a,b)=>b-a)[0];return (k!=null?Y[k]:p.fvMonths||[]).map(Number).filter(m=>m>=1&&m<=12).sort((a,b)=>a-b)};
 /* Fritvalg som en løbende saldo: starter med saldoen i dag (efter seneste lønseddel), lægger hver måneds opsparing til og udbetaler i de valgte måneder. */
 function fvPlan(p,y){y=y||S.ui.budgetYear||TODAY.getFullYear();
   const pct=fvPctFor(p,y);const pay=fvMonthsFor(p,y);
