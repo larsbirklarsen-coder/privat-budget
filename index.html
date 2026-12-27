@@ -1293,26 +1293,24 @@ function simL(l,bal,startYm,extra,maxN){
   if(hasAf&&newPay==null&&b>0.5){const tr=addM(l.afFri,1);const left=hasEnd?Math.max(1,mDiff(tr,l.end)+1):null;const r2=r;newPay=left?(r2?b*r2/(1-Math.pow(1+r2,-left)):b/left):base}
   return {n,int,b:Math.max(0,b),newPay};
 }
-function payoffCalc(poArg,loansArg){
+/* Bilsalget og lånene efter salget – regnet af Gæld-planen (gpCalc), så Lån og bilsalg, Simulering og Gæld altid viser det samme.
+   status: full = indfries af salget (billånet), done = væk før salget, plan = betales af Gæld-planen, nodata = mangler restgæld.
+   "I dag" (before) er lånet, hvis intet gøres (kun den faste ydelse). */
+function payoffCalc(poArg,loansArg,monthly){
   const st=S.settings;const po=poArg||payoffObj();const loans=loansArg||st.loans||[];
-  const n=Math.max(0,mDiff(CUR,po.month||CUR));
-  const cash0=Math.max(0,(+po.price||0)-(+po.saleCost||0));let cash=cash0;
-  const rows=loans.map(l=>{const pm=payM(l);const fv=fvExtraFor(l.id);const before=simL(l,l.bal,CUR,fv);const first=simL(l,l.bal,CUR,fv,n);const kn=knownAt(l,po.month);return {l,pm,fv,before,first,at:kn!=null?kn:first.b,kn}});
-  for(const r of rows){const cost=+r.l.cost||0;
-    if(r.l.bal==null||r.l.bal===''){r.status='nodata';r.paid=0;r.rest=0;continue}
-    if(r.at<=0.5){r.status='done';r.paid=0;r.rest=0}
-    else if(cash<=0){r.status='keep';r.paid=0;r.rest=r.at}
-    else if(cash>=r.at+cost){r.status='full';r.paid=r.at+cost;cash-=r.paid;r.rest=0}
-    else{r.status='part';r.paid=cash;r.rest=Math.max(0,r.at-Math.max(0,cash-cost));cash=0}
-    r.after=r.rest>0.5?simL(r.l,r.rest,po.month,(+r.l.extra||0)+(r.fv||0)):{n:0,int:0,b:0,newPay:null};
-    r.intBefore=r.before.int;r.intAfter=r.first.int+r.after.int+(r.status==='full'||r.status==='part'?cost:0);
-    r.saved=isFinite(r.intBefore)&&isFinite(r.intAfter)?r.intBefore-r.intAfter:0;
-    r.endBefore=isFinite(r.before.n)?addM(CUR,Math.max(0,r.before.n-1)):null;
-    r.endAfter=r.status==='full'?po.month:(isFinite(r.after.n)?addM(po.month,Math.max(0,r.after.n-1)):null);
-  }
+  const R=(!poArg&&!loansArg&&monthly==null)?(S._gpc||(S._gpc=gpCalc())):gpCalc(null,null,{po,loans,monthly});
+  const cash0=R.car?Math.max(0,(+po.price||0)-(+po.saleCost||0)):0;const saleRow=R.rows.find(r=>r.ym===po.month);
+  const rows=loans.map(l=>{const pm=payM(l);const fv=fvExtraFor(l.id);const before=simL(l,l.bal,CUR,fv);const z=R.S0.find(q=>q.l===l);
+    const r={l,pm,fv,before,z,intBefore:before.int,endBefore:isFinite(before.n)?addM(CUR,Math.max(0,before.n-1)):null,paid:0,rest:0};
+    if(!z){r.status='nodata';return r}
+    if(z.salePaid!=null){r.status='full';r.paid=z.salePaid;r.endAfter=po.month}
+    else if(z.paid&&z.paid<po.month){r.status='done';r.endAfter=z.paid}
+    else{r.status='plan';r.rest=saleRow?saleRow.bals[l.id]:z.bal;r.endAfter=z.end}
+    r.intAfter=z.intInf?Infinity:z.int;r.saved=isFinite(r.intBefore)&&isFinite(r.intAfter)?r.intBefore-r.intAfter:0;return r});
+  const used=rows.reduce((s,r)=>s+(r.status==='full'?r.paid:0),0);
   const full=rows.filter(r=>r.status==='full');
   const freedBud=full.filter(r=>!r.l.viaLon).reduce((s,r)=>s+r.pm,0),freedLon=full.filter(r=>r.l.viaLon).reduce((s,r)=>s+r.pm,0);
-  return {rows,n,cash0,left:cash,used:cash0-cash,freedBud,freedLon,saved:rows.reduce((s,r)=>s+(r.saved||0),0),po};
+  return {R,rows,cash0,used,left:Math.max(0,cash0-used),freedBud,freedLon,saved:rows.reduce((s,r)=>s+(r.saved||0),0),po};
 }
 const krA=v=>isFinite(v)?kr(v):'aldrig';
 function lnOpts(l){const ex=S.settings.cats.filter(c=>G(c.g).type==='expense');
@@ -1329,24 +1327,25 @@ function vLaan(){
     '<label class="field"><span class="label">Salgspris</span><input class="inp num" inputmode="decimal" data-po="price" value="'+(po.price!=null?nf0.format(po.price):'')+'" placeholder="0"></label>'+
     '<label class="field"><span class="label">Omkostninger ved salg</span><input class="inp num" inputmode="decimal" data-po="saleCost" value="'+(+po.saleCost?nf0.format(po.saleCost):'')+'" placeholder="0"></label>'+
     '<label class="field"><span class="label">Måned for salg og indfrielse</span><select class="inp" data-po="month">'+months.map(k=>'<option value="'+k+'"'+(k===po.month?' selected':'')+'>'+mLabel(k,true)+'</option>').join('')+'</select></label></div></section>';
-  h+='<div class="kpis">'+kpi('Til indfrielse',kr(P.cash0),'Salgspris minus omkostninger')+kpi('Bruges på lån',kr(P.used),P.rows.filter(r=>r.status==='full').length+' lån indfries helt')+
-    kpi('Tilbage efter indfrielse',kr(P.left),P.left>0?'Kan bruges eller spares op':'Alt bruges på lån',P.left>0?'pos':'')+
+  h+='<div class="kpis">'+kpi('Til indfrielse',kr(P.cash0),'Salgspris minus omkostninger')+kpi('Billånet indfries med',kr(P.used),P.used?'Ved salget':'Intet billån valgt')+
+    kpi('Resten går til lånene',kr(P.left),'Bruges af Gæld-planen i rækkefølgen under Gæld',P.left>0?'pos':'')+
     kpi('Frigjort pr. måned',kr(P.freedBud+P.freedLon),(P.freedLon?kr(P.freedLon)+' mere i løn · ':'')+kr(P.freedBud)+' færre udgifter','pos')+
-    kpi('Renter sparet',kr(P.saved),'Ca., over lånenes løbetid','pos')+'</div>';
+    kpi('Renter sparet',kr(P.saved),'Med salg og Gæld-planen mod kun faste ydelser','pos')+'</div>'+
+    (!gpObj().useCar?'<div class="callout warn"><p>Gæld-planen bruger ikke bilsalget. Slå det til under Gæld → Gældfri-plan, ellers regnes der ikke med salget nogen steder.</p></div>':'')+
+    (po.applied&&!po.applied.v2?'<div class="callout warn"><p><b>Bilsalget er gennemført med den gamle beregning.</b> Tryk <b>Fortryd gennemførsel</b> og derefter <b>Gennemfør i budgettet</b>, så budgettet passer med Gæld-planen.</p></div>':'');
   // lån
   h+='<div class="row spread"><h2>Dine lån <span class="muted" style="font-weight:400;font-size:14px">– pengene bruges i denne rækkefølge</span></h2><div class="row" style="gap:6px"><button class="btn" type="button" data-act="lnsort">Sortér: pant først, så højeste rente</button><button class="btn" type="button" data-act="lnadd">＋ Tilføj lån</button></div></div>';
   if(!loans.length)h+='<div class="panel empty">Ingen lån endnu. Tryk ＋ Tilføj lån.</div>';
   P.rows.forEach((r,i)=>{const l=r.l;
-    const pill={full:'<span class="pill ok">Indfries helt</span>',part:'<span class="pill warn">Delvist indfriet</span>',keep:'<span class="pill info">Kører videre</span>',done:'<span class="pill ok">Betalt før salget</span>',nodata:'<span class="pill bad">Mangler restgæld</span>'}[r.status];
+    const pill={full:'<span class="pill ok">Indfries ved salget</span>',plan:r.endAfter?'<span class="pill info">Væk '+mLabel(r.endAfter,true)+'</span>':'<span class="pill warn">Ikke væk</span>',done:'<span class="pill ok">Betalt før salget</span>',nodata:'<span class="pill bad">Mangler restgæld</span>'}[r.status];
     let res='';
     if(r.status!=='nodata'){
       const per=+l.freq===3?' pr. kvartal':' pr. md',fq=+l.freq||1;const afTxt=(np)=>l.afFri&&np?'<br>Afdragsfri til '+mLabel(l.afFri)+'. Derefter ca. <b>'+kr(np*fq)+per+'</b>'+(l.end?' til '+mLabel(l.end):' (skriv udløb)'):'';
       res='<div class="lnres"><div><span class="label">I dag</span><br>'+kr(r.pm)+' pr. md'+(r.fv?' + fritvalg ca. '+kr(r.fv):'')+' · færdig '+(r.endBefore?mLabel(r.endBefore):'aldrig – ydelsen dækker ikke renten')+(l.rate!=null&&isFinite(r.intBefore)?' · renter'+(l.bidrag?' og bidrag ':' ')+kr(r.intBefore):'')+afTxt(r.before.newPay)+'</div>';
-      if(r.status==='full')res+='<div><span class="label">Med salget</span><br>Indfries i '+mLabel(po.month,true)+' med '+kr(r.paid)+' Ydelsen på '+kr(r.pm)+' forsvinder'+(l.viaLon?' (lønnen stiger)':'')+'.</div>';
-      else if(r.status==='part')res+='<div><span class="label">Med salget</span><br>'+kr(r.paid)+' betales af, restgæld '+kr(r.rest)+', færdig '+(r.endAfter?mLabel(r.endAfter,true):'aldrig')+(r.endAfter&&r.after.n?' (om '+r.after.n+' mdr. efter salget)':'')+'.'+afTxt(r.after.newPay)+'</div>';
-      else if(r.status==='keep')res+='<div><span class="label">Med salget</span><br>Pengene rækker ikke hertil. Restgæld ved salget '+kr(r.rest)+', færdig '+(r.endAfter?mLabel(r.endAfter,true):'aldrig')+'.</div>';
+      if(r.status==='full')res+='<div><span class="label">Med salget</span><br>Indfries i '+mLabel(po.month,true)+' med '+kr(r.paid)+' Ydelsen på '+kr(r.pm)+' forsvinder.</div>';
+      else if(r.status==='plan')res+='<div><span class="label">Med salget og Gæld-planen</span><br>Restgæld efter '+mLabel(po.month,true)+' '+kr(r.rest)+' · væk '+(r.endAfter?mLabel(r.endAfter,true):'aldrig')+(r.z&&r.z.inPlan?'':' (kun faste ydelser – ikke med i Gæld-planens rækkefølge)')+'.</div>';
       if(l.afFri&&l.cat&&r.before.newPay&&r.status!=='full')res+='<div><span class="label">Budget</span><br><button class="btn" type="button" data-act="lnfuture" data-id="'+l.id+'" style="padding:4px 10px">Læg ydelsen fra '+mLabel(addM(l.afFri,1))+' i budgettet</button></div>';
-      if((r.status==='full'||r.status==='part')&&l.rate!=null&&r.saved>0)res+='<div><span class="label">Sparet</span><br>Ca. '+kr(r.saved)+' i renter</div>';
+      if(l.rate!=null&&r.saved>0)res+='<div><span class="label">Sparet</span><br>Ca. '+kr(r.saved)+' i renter</div>';
       res+='</div>'}
     h+='<section class="panel lncard"><div class="row spread"><input class="inp gname" data-ln="'+l.id+'" data-lf="name" value="'+esc(l.name)+'" aria-label="Navn på lån"><div class="row" style="gap:4px">'+pill+
       '<button class="x" type="button" data-act="lnup" data-id="'+l.id+'" aria-label="Flyt op"'+(i?'':' disabled')+'>↑</button><button class="x" type="button" data-act="lndown" data-id="'+l.id+'" aria-label="Flyt ned"'+(i<loans.length-1?'':' disabled')+'>↓</button><button class="x" type="button" data-act="lndel" data-id="'+l.id+'" aria-label="Slet '+esc(l.name)+'">✕</button></div></div>'+
@@ -1357,8 +1356,7 @@ function vLaan(){
       fld('Bidrag % pr. år',l.id,'bidrag',l.bidrag==null?null:String(l.bidrag).replace('.',','),'0')+
       ymSel(l,'afFri','Afdragsfri til og med')+ymSel(l,'end','Lånet udløber')+
       fld('Omkostning ved indfrielse',l.id,'cost',+l.cost?nf0.format(l.cost):null,'0')+
-      fld('Kendt indfrielse (fra långiver)',l.id,'known',l.known!=null&&l.known!==''?nf0.format(l.known):null,'tomt = beregnes')+ymSel(l,'knownYm','Indfrielsen gælder for')+
-      fld('Ekstra afdrag pr. md efter salget',l.id,'extra',+l.extra?nf0.format(l.extra):null,'0')+'</div>'+
+      fld('Kendt indfrielse (fra långiver)',l.id,'known',l.known!=null&&l.known!==''?nf0.format(l.known):null,'tomt = beregnes')+ymSel(l,'knownYm','Indfrielsen gælder for')+'</div>'+
       '<div style="display:flex;flex-direction:column;gap:6px"><span class="label">Engangsafdrag</span>'+(l.lumps||[]).map(x=>'<div class="row" style="gap:6px"><input class="inp num" style="width:120px" inputmode="decimal" data-ll="'+x.id+'" data-ln2="'+l.id+'" data-llf="amt" value="'+(x.amt?nf0.format(x.amt):'')+'" placeholder="beløb" aria-label="Beløb"><select class="inp" data-ll="'+x.id+'" data-ln2="'+l.id+'" data-llf="ym" aria-label="Måned">'+Array.from({length:49},(_,i)=>addM(CUR,i+1)).map(k=>'<option value="'+k+'"'+(k===x.ym?' selected':'')+'>'+mLabel(k)+'</option>').join('')+'</select>'+lumpPill(x)+'<button class="x" type="button" data-act="lldel" data-id="'+x.id+'" data-l="'+l.id+'" aria-label="Fjern">✕</button></div>').join('')+
       '<div><button class="btn" type="button" data-act="lladd" data-id="'+l.id+'" style="padding:4px 10px">＋ Tilføj engangsafdrag</button></div></div>'+
       '<label class="row" style="gap:6px"><input type="checkbox" data-ln="'+l.id+'" data-lf="car"'+(l.car?' checked':'')+'> Bilen er pant for lånet (indfries først)</label>'+(lnDone(l)?'<div><button class="btn ghost" type="button" data-act="lnclose" data-id="'+l.id+'">Færdig – klap sammen</button></div>':''))+res+'</section>'});
@@ -1383,7 +1381,7 @@ function vLaan(){
   const stopSum=(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0);
   const fbv=poFribil();const net=P.freedBud+P.freedLon+stopSum-fbv;
   h+='<div class="callout '+(net>=0?'ok':'warn')+'"><p><b>I alt pr. måned fra '+mLabel(po.month,true)+': '+(net>=0?'+':'')+kr(net)+'</b> Lån væk '+kr(P.freedBud+P.freedLon)+' + bildrift væk '+kr(stopSum)+' − skat af fri bil '+kr(fbv)+(po.fribil==null&&fbv?' (beregnet under Løn og skat)':'')+' – før skat af den højere løn, og det er et overslag.</p></div>';
-  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>Gennemfør i budgettet</h2><p class="sub">Sætter ydelsen til 0 fra '+mLabel(po.month,true)+' på de lån, der indfries helt. Lån, der bliver delvist indfriet, slutter tidligere. Lønnen hæves for lån, der er trukket i lønnen. De valgte bilposter stopper, og skat af fri bil lægges ind. Det gælder alle budgetår fra '+po.month.slice(0,4)+' og frem. Du kan altid fortryde.</p></div>'+
+  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>Gennemfør i budgettet</h2><p class="sub">Sætter billånets ydelse til 0 fra '+mLabel(po.month,true)+'. De valgte bilposter stopper, og skat af fri bil lægges ind. Resten af lånene betales af Gæld-planen: deres ydelser bliver i budgettet, og når et lån er væk, går ydelsen videre til det næste (se Opsparing og Gæld). Lån i lønnen stopper af sig selv under Løn og skat. Det gælder alle budgetår fra '+po.month.slice(0,4)+' og frem. Du kan altid fortryde.</p></div>'+
     (po.applied?'<button class="btn" type="button" data-act="poundo">Fortryd gennemførsel</button>':'<button class="btn primary" type="button" data-act="poapply"'+(P.cash0&&!P.rows.some(r=>r.status==='nodata'&&(r.l.pay>0))?'':' disabled')+'>Gennemfør i budgettet</button>')+'</section>';
   if(P.rows.some(r=>r.status==='nodata'))h+='<p class="muted">Gennemfør kræver restgæld på alle lån.</p>';
   return h;
@@ -1398,25 +1396,25 @@ const simHas=v=>v!=null&&v!=='';
 function simBuild(){const sm=simObj();const po=payoffObj();const loans=S.settings.loans||[];
   const po2=Object.assign({},po);for(const k of ['price','saleCost','month'])if(simHas(sm[k]))po2[k]=sm[k];
   const loans2=loans.map(l=>{const o=sm.loans[l.id]||{};const c=Object.assign({},l);
-    for(const k of ['rate','extra'])if(simHas(o[k]))c[k]=o[k];
+    for(const k of ['rate'])if(simHas(o[k]))c[k]=o[k];
     if(simHas(o.known)){c.known=o.known;c.knownYm=po2.month}
     c.lumps=(l.lumps||[]).slice();if(+o.lumpAmt>0)c.lumps.push({id:'sim',amt:+o.lumpAmt,ym:o.lumpYm||CUR});return c});
-  return {po:po2,loans:loans2}}
+  return {po:po2,loans:loans2,monthly:simHas(sm.monthly)?sm.monthly:null}}
 function simSum(P,loans,po){let lumps=0;for(const l of loans)for(const x of (l.lumps||[]))if(x.ym>=CUR&&x.ym<po.month)lumps+=+x.amt||0;
   const ok=P.rows.filter(r=>r.status!=='nodata');
   const int=ok.reduce((s,r)=>s+(isFinite(r.intAfter)?r.intAfter:0),0);
-  const ends=ok.map(r=>r.status==='done'?r.endBefore:r.endAfter);const free=ends.length&&ends.every(Boolean)?ends.slice().sort().pop():null;
+  const ends=ok.map(r=>r.endAfter);const free=ends.length&&ends.every(Boolean)?ends.slice().sort().pop():null;
   const rest=ok.reduce((s,r)=>s+(r.rest||0),0);return {lumps,rest,net:P.left-lumps-rest,int,free,freed:P.freedBud+P.freedLon}}
-function simDirty(){const sm=simObj();const inc=new Set((S.settings.loans||[]).filter(simIn).map(l=>l.id));return ['price','saleCost','month'].some(k=>simHas(sm[k]))||Object.entries(sm.loans).filter(([id])=>inc.has(id)).map(([,o])=>o).some(o=>['rate','extra','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
+function simDirty(){const sm=simObj();const inc=new Set((S.settings.loans||[]).filter(simIn).map(l=>l.id));return ['price','saleCost','month','monthly'].some(k=>simHas(sm[k]))||Object.entries(sm.loans).filter(([id])=>inc.has(id)).map(([,o])=>o).some(o=>['rate','known'].some(k=>simHas(o[k]))||+o.lumpAmt>0)}
 function vSim(){
   loanDefaults();const sm=simObj();const po=payoffObj();const all=S.settings.loans||[];const loans=all.filter(simIn);
-  const A=payoffCalc(po,loans);const B0=simBuild();B0.loans=B0.loans.filter(simIn);const B=payoffCalc(B0.po,B0.loans);
+  const A=payoffCalc(po,loans);const B0=simBuild();B0.loans=B0.loans.filter(simIn);const B=payoffCalc(B0.po,B0.loans,B0.monthly);
   const sa=simSum(A,loans,po),sb=simSum(B,B0.loans,B0.po);
   const pct=v=>v==null||v===''?'':String(v).replace('.',',');
   const inp=(attrs,val,ph)=>'<input class="inp num" style="width:130px" inputmode="decimal" '+attrs+' value="'+esc(val)+'" placeholder="'+esc(ph)+'">';
   const amtV=v=>simHas(v)?nf0.format(v):'';
   const mSel=(attrs,val,first)=>'<select class="inp" '+attrs+'>'+(first?'<option value="">'+first+'</option>':'')+Array.from({length:25},(_,i)=>addM(CUR,i)).map(k=>'<option value="'+k+'"'+(k===val?' selected':'')+'>'+mLabel(k,true)+'</option>').join('')+'</select>';
-  let h='<div><h1>Simulering</h1><p class="sub">Til venstre står <b>Nu</b>: dine stamdata fra <b>Lån og bilsalg</b>. Skriv de tal, du vil prøve, under <b>Simulering</b>. Et tomt felt betyder "samme som nu". Resultatet står nederst med forskellen. Intet ændres, før du trykker <b>Gem som plan</b>.</p></div>';
+  let h='<div><h1>Simulering</h1><p class="sub">Til venstre står <b>Nu</b>: det samme som Gæld-siden viser (Gæld-planen med dine stamdata, budget og opsparing). Skriv de tal, du vil prøve, under <b>Simulering</b>. Et tomt felt betyder "samme som nu". Resultatet står nederst med forskellen. Intet ændres, før du trykker <b>Gem som plan</b>.</p></div>';
   // valg af lån
   const withBal=all.filter(l=>l.bal!=null&&l.bal!=='');
   if(withBal.length)h+='<section class="panel"><h2>Lån i simuleringen</h2><p class="sub">Fjern fluebenet ved lån, du ikke vil se på (fx realkredit). De er så helt ude af beregningen, både i Nu og Simulering. Lån og bilsalg, Gældfri-planen og budgettet ændres ikke.</p><div class="chips" style="margin-top:10px">'+withBal.map(l=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-simhide="'+l.id+'"'+(simIn(l)?' checked':'')+'> '+esc(l.name)+' <span class="muted num">'+kr(+l.bal)+'</span></label>').join('')+'</div></section>';
@@ -1425,19 +1423,20 @@ function vSim(){
   h+='<tr class="grp"><td colspan="3">Salg af bilen</td></tr>';
   h+='<tr><td>Salgspris</td><td class="r num">'+(po.price!=null?kr(po.price):'–')+'</td><td>'+inp('data-sim="price"',amtV(sm.price),po.price!=null?nf0.format(po.price):'0')+'</td></tr>';
   h+='<tr><td>Omkostninger ved salg</td><td class="r num">'+kr(+po.saleCost||0)+'</td><td>'+inp('data-sim="saleCost"',amtV(sm.saleCost),nf0.format(+po.saleCost||0))+'</td></tr>';
-  h+='<tr><td>Måned for salg og indfrielse</td><td class="r">'+mLabel(po.month,true)+'</td><td>'+mSel('data-sim="month"',sm.month||'','Samme som nu')+'</td></tr>';
+    h+='<tr><td>Måned for salg og indfrielse</td><td class="r">'+mLabel(po.month,true)+'</td><td>'+mSel('data-sim="month"',sm.month||'','Samme som nu')+'</td></tr>';
+  {const gp=gpObj(),avg=Array.from({length:12},(_,i)=>gpBase(addM(CUR,i+1))).reduce((a,b)=>a+b,0)/12;const nu=gp.monthly!=null&&gp.monthly!==''?+gp.monthly:null;
+  h+='<tr class="grp"><td colspan="3">Pengene til lån</td></tr><tr><td>Til lån hver måned<br><span class="muted" style="font-size:12.5px">ud over opsparingen i dag og bilsalget</span></td><td class="r num">'+(nu!=null?kr(nu):'Fordeling<br><span class="muted">ca. '+kr(avg)+' pr. md</span>')+'</td><td>'+inp('data-sim="monthly"',amtV(sm.monthly),nu!=null?nf0.format(nu):'tomt = Fordeling')+'</td></tr>'}
   for(const l of loans){if(l.bal==null||l.bal==='')continue;const o=sm.loans[l.id]||{};
     const planned=(l.lumps||[]).filter(x=>+x.amt>0).map(x=>kr(x.amt)+' i '+mLabel(x.ym)).join(', ')||'ingen';
     h+='<tr class="grp"><td colspan="3">'+esc(l.name)+' <span class="muted" style="font-weight:400">· restgæld i dag '+kr(+l.bal)+'</span></td></tr>';
     if(l.car||simHas(l.known))h+='<tr><td>Kendt indfrielse fra långiver<br><span class="muted" style="font-size:12.5px">beløbet i salgsmåneden</span></td><td class="r num">'+(simHas(l.known)?kr(l.known)+'<br><span class="muted">'+(l.knownYm?mLabel(l.knownYm,true):'måned mangler')+'</span>':'ikke skrevet')+'</td><td>'+inp('data-siml="'+l.id+'" data-simf="known"',amtV(o.known),simHas(l.known)?nf0.format(l.known):'tomt = beregnes')+'</td></tr>';
     h+='<tr><td>Rente % pr. år</td><td class="r num">'+(l.rate!=null?pct(l.rate)+' %':'–')+'</td><td>'+inp('data-siml="'+l.id+'" data-simf="rate"',pct(o.rate),pct(l.rate)||'0')+'</td></tr>';
     h+='<tr><td>Ekstra engangsafdrag<br><span class="muted" style="font-size:12.5px">ud over det planlagte</span></td><td class="r">'+planned+'</td><td><div class="row" style="gap:6px;flex-wrap:nowrap">'+inp('data-siml="'+l.id+'" data-simf="lumpAmt"',amtV(o.lumpAmt),'0')+mSel('data-siml="'+l.id+'" data-simf="lumpYm" aria-label="Måned"',o.lumpYm||CUR)+'</div></td></tr>';
-    h+='<tr><td>Ekstra afdrag pr. md efter salget</td><td class="r num">'+kr(+l.extra||0)+'</td><td>'+inp('data-siml="'+l.id+'" data-simf="extra"',amtV(o.extra),nf0.format(+l.extra||0))+'</td></tr>';
   }
   h+='</tbody></table></div></section>';
   // advarsler
   const carB=B.rows.find(r=>r.l.car);
-  if(carB&&simHas(carB.l.known)&&carB.kn==null)h+='<div class="callout warn"><p>Den kendte indfrielse for '+esc(carB.l.name)+' gælder for '+mLabel(carB.l.knownYm,true)+', men simuleringen sælger i '+mLabel(B0.po.month,true)+'. Derfor er restgælden <b>beregnet</b> i stedet. Skriv en ny kendt indfrielse i simuleringen, hvis du har den.</p></div>';
+  if(carB&&simHas(carB.l.known)&&knownAt(carB.l,B0.po.month)==null)h+='<div class="callout warn"><p>Den kendte indfrielse for '+esc(carB.l.name)+' gælder for '+mLabel(carB.l.knownYm,true)+', men simuleringen sælger i '+mLabel(B0.po.month,true)+'. Derfor er restgælden <b>beregnet</b> i stedet. Skriv en ny kendt indfrielse i simuleringen, hvis du har den.</p></div>';
   // resultat
   const fmtD=(d,good)=>{if(!d||Math.abs(d)<0.5)return '<span class="muted">0</span>';const cls=good==null?'':((d>0)===(good==='high')?'pos':'neg');return '<span class="'+cls+'">'+(d>0?'+':'−')+nf0.format(Math.abs(Math.round(d)))+' kr.</span>'};
   const fmtM=(a,b)=>{if(!a||!b)return '<span class="muted">–</span>';const d=mDiff(a,b);if(!d)return '<span class="muted">0</span>';return '<span class="'+(d<0?'pos':'neg')+'">'+(d>0?'+':'−')+Math.abs(d)+' mdr.</span>'};
@@ -1446,33 +1445,32 @@ function vSim(){
   h+='<section class="panel"><h2>2. Resultat</h2><div class="tablewrap"><table class="simres"><thead><tr><th>Beregning</th><th class="r">Nu</th><th class="r">Simulering</th><th class="r">Forskel</th></tr></thead><tbody>';
   h+='<tr class="grp"><td colspan="4">Salget</td></tr>';
   h+=row('Salgspris minus omkostninger',A.cash0,B.cash0,'high');
-  h+=row('Bruges på lån ved salget',A.used,B.used,null);
-  h+=row('Tilbage til dig ved salget',A.left,B.left,'high');
-  h+=row('Ekstra afdrag betalt før salget',sa.lumps,sb.lumps,null);
-  h+=row('Restgæld på lånene lige efter salget',sa.rest,sb.rest,'low');
-  h+=row('Netto: tilbage − ekstra afdrag − restgæld',sa.net,sb.net,'high',1);
+  h+=row('Billånet indfries med',A.used,B.used,null);
+  h+=row('Resten går til lånene',A.left,B.left,'high');
+  h+=row('Ekstra engangsafdrag før salget',sa.lumps,sb.lumps,null);
+  h+=row('Restgæld på lånene lige efter salget',sa.rest,sb.rest,'low',1);
   h+='<tr class="grp"><td colspan="4">Lånene</td></tr>';
   h+=row('Renter i alt fra i dag til lånene er betalt',sa.int,sb.int,'low',1);
-  h+=row('Frigjort pr. måned efter salget',sa.freed,sb.freed,'high');
+  h+=row('Billånets ydelse, der forsvinder',sa.freed,sb.freed,'high');
   for(const ra of A.rows){if(ra.status==='nodata')continue;const rb=B.rows.find(x=>x.l.id===ra.l.id);if(!rb)continue;
-    const ea=ra.status==='done'?ra.endBefore:ra.endAfter,eb=rb.status==='done'?rb.endBefore:rb.endAfter;
+    const ea=ra.endAfter,eb=rb.endAfter;
     h+=mrow(esc(ra.l.name)+': færdig',ea,eb);
     if(ra.rest>0.5||rb.rest>0.5)h+=row(esc(ra.l.name)+': restgæld efter salget',ra.rest||0,rb.rest||0,'low')}
   h+=mrow('Gældfri – alle lån betalt',sa.free,sb.free,1);
   h+='</tbody></table></div>';
-  h+='<p class="muted" style="font-size:13px;margin-top:10px"><b>Sådan er det regnet:</b> Rente pr. måned = årsrente ÷ 12, og appen regner i hele måneder. Restgælden ved salget er den <b>kendte indfrielse</b>, når den gælder for salgsmåneden; ellers beregnes den ud fra restgæld, rente og ydelse. Et engangsafdrag før salget trækkes fra indfrielsen sammen med den rente, det sparer frem til salget. <b>Netto</b> = det, du har tilbage efter salget, minus ekstra afdrag før salget, minus den gæld, der stadig er tilbage. Det er den linje, der viser, hvad der bedst kan betale sig: højere er bedre. <b>Renter i alt</b> tæller fra i dag, til hvert lån er betalt, inkl. omkostning ved indfrielse.</p></section>';
+  h+='<p class="muted" style="font-size:13px;margin-top:10px"><b>Sådan er det regnet:</b> Begge kolonner regnes af Gæld-planen, samme beregning som under Gæld. Billånet betaler månedens ydelse og indfries så af salget (med den <b>kendte indfrielse</b>, når den gælder for salgsmåneden). Resten af salget, opsparingen i dag og det, Fordeling sætter på opsparingen hver måned, går til lånene i rækkefølgen under Gældfri-plan. Når et lån er væk, går dets ydelse videre. Rente pr. måned = årsrente ÷ 12. <b>Renter i alt</b> tæller fra i dag, til hvert lån er betalt.</p></section>';
   // knapper
   const dirty=simDirty();
   h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>3. Gem eller nulstil</h2><p class="sub"><b>Gem som plan</b> skriver simuleringens tal ind i stamdata under Lån og bilsalg (og et ekstra engangsafdrag lægges til lånet). Så bliver de til det nye "Nu".'+(po.applied?' Bilsalget er allerede gennemført i budgettet: tryk Fortryd og Gennemfør igen under Lån og bilsalg, så budgettet følger med.':'')+'</p></div><div class="row" style="gap:6px"><button class="btn" type="button" data-act="simreset"'+(dirty?'':' disabled')+'>Nulstil</button><button class="btn primary" type="button" data-act="simsave"'+(dirty?'':' disabled')+'>Gem som plan</button></div></section>';
   return h;
 }
-function simSave(){const sm=simObj();const po=payoffObj();const st=S.settings;
+function simSave(){const sm=simObj();const po=payoffObj();const st=S.settings;if(simHas(sm.monthly))gpObj().monthly=sm.monthly;
   for(const k of ['price','saleCost','month'])if(simHas(sm[k]))po[k]=sm[k];
   for(const l of (st.loans||[])){const o=sm.loans[l.id];if(!o||!simIn(l))continue;
-    for(const k of ['rate','extra'])if(simHas(o[k]))l[k]=o[k];
+    for(const k of ['rate'])if(simHas(o[k]))l[k]=o[k];
     if(simHas(o.known)){l.known=o.known;l.knownYm=po.month}
     if(+o.lumpAmt>0){l.lumps=l.lumps||[];l.lumps.push({id:'a'+Date.now().toString(36)+Math.floor(Math.random()*1000),amt:+o.lumpAmt,ym:o.lumpYm||CUR})}}
-  st.sim={loans:{},hide:sm.hide};markDirty('settings');renderAll(true);toast(po.applied?'Gemt i Lån og bilsalg. Husk Fortryd og Gennemfør igen, så budgettet følger med':'Simuleringen er gemt som plan i Lån og bilsalg')}
+  st.sim={loans:{},hide:sm.hide};markDirty('settings');renderAll(true);toast(po.applied?'Gemt i Lån og bilsalg og Gæld-planen. Husk Fortryd og Gennemfør igen, så budgettet følger med':'Simuleringen er gemt som plan i Lån og bilsalg og Gæld-planen')}
 /* sæt eller læg til budgettet for en post fra en måned og frem, i alle budgetår */
 function budFrom(cat,ym,fn){
   const ys=S.settings.years=S.settings.years||{};const y0=+ym.slice(0,4),m0=mNum(ym);const last=Math.max(y0,...yearList());
@@ -1488,14 +1486,11 @@ function loanFutureToBudget(l,bal,startYm,np){const c=l.cat&&catById(l.cat);if(!
 function loanFuture(id){const P=payoffCalc();const r=P.rows.find(x=>x.l.id===id);if(!r||!r.before.newPay)return;if(loanFutureToBudget(r.l,r.l.bal,CUR,r.before.newPay)){markDirty('settings');renderAll(true);toast(r.l.name+': '+kr(r.before.newPay*(+r.l.freq||1))+(+r.l.freq===3?' pr. kvartal':' pr. md')+' fra '+mLabel(addM(r.l.afFri,1),true)+' er lagt i budgettet')}}
 function payoffApply(){
   const st=S.settings;const po=payoffObj();const P=payoffCalc();const ym=po.month;
-  po.applied={at:CUR+'-'+pad(TODAY.getDate()),years:clone(st.years||{}),cats:clone(st.cats)};
+  po.applied={v2:1,at:CUR+'-'+pad(TODAY.getDate()),years:clone(st.years||{}),cats:clone(st.cats)};
   const inc=catById(po.incCat)||st.cats.find(c=>G(c.g).type==='income');let n=0;
-  for(const r of P.rows){const l=r.l;const c=l.cat&&catById(l.cat);const extra=+l.extra||0;
+  for(const r of P.rows){const l=r.l;const c=l.cat&&catById(l.cat);
     if(r.status==='full'){if(l.viaLon){/* lønnen styres af Løn og skat */}else if(c&&!goalsFor(c.id))budFrom(c,ym,()=>0);n++;continue}
-    if((r.status==='part'||r.status==='keep')&&r.endAfter){
-      if(l.viaLon){/* lønnen styres af Løn og skat */}
-      else if(c&&!goalsFor(c.id)){if(l.afFri&&r.status==='part'&&ym<=l.afFri){const fq=+l.freq||1;const ip=r.rest*lnRate(l)/1200*fq;budFrom(c,ym,v=>v>0?ip:0)}
-        if(extra)budFrom(c,ym,v=>v+extra);if(l.afFri&&r.after&&r.after.newPay)loanFutureToBudget(l,r.rest,ym,r.after.newPay);budFrom(c,r.endAfter,()=>0)}n++}}
+  }
   for(const id of (po.stopCats||[])){const c=catById(id);if(c)budFrom(c,ym,()=>0)}
   const fbv=poFribil();if(fbv){let fb=st.cats.find(c=>c.id==='fribil');
     if(!fb){const carLoan=(st.loans||[]).find(l=>l.car&&l.cat);const g=carLoan&&catById(carLoan.cat)?catById(carLoan.cat).g:(grp().find(x=>x.type==='expense')||{}).id;fb={id:'fribil',name:'Skat af fri bil',g,b:{amt:0,f:1,s:1}};st.cats.push(fb)}
@@ -1630,26 +1625,26 @@ function budgetSurplus(ym){const y=+ym.slice(0,4),m=mNum(ym);let s=0;for(const c
 /* Det, Fordeling netto sætter på opsparingen i måneden (til mål + overskud − målenes forbrug). Samme tal som Opsparing bruger, så pengene ikke tælles to gange. */
 function gpBase(ym){const y=+ym.slice(0,4),i=mNum(ym)-1;S._pc=S._pc||{};const P=S._pc[y]||(S._pc[y]=planCalc(y));return P.osIn[i]-P.osOut[i]}
 function gpCash(){const gp=gpObj();if(gp.cash!=null&&gp.cash!=='')return {v:+gp.cash||0,src:'du',d:''};let v=0,d='';for(const a of osAccs()){const x=accSaldo(a.no);if(x){v+=x.s;if(x.d>d)d=x.d}}return {v,src:d?'import':'ingen',d}}
-function gpCalc(priceOverride,until){
-  const st=S.settings;const gp=gpObj();const loans=(st.loans||[]).filter(l=>l.bal!=null&&l.bal!=='');const po0=payoffObj();const po=priceOverride!=null?Object.assign({},po0,{price:priceOverride}):po0;
+function gpCalc(priceOverride,until,sc){
+  const st=S.settings;const gp=gpObj();const loans=((sc&&sc.loans)||st.loans||[]).filter(l=>l.bal!=null&&l.bal!=='');const po0=(sc&&sc.po)||payoffObj();const po=priceOverride!=null?Object.assign({},po0,{price:priceOverride}):po0;
   const order=gp.order.map(id=>loans.find(l=>l.id===id)).filter(Boolean);
-  const S0=loans.map(l=>({l,bal:+l.bal||0,pm:payM(l),r:lnRate(l)/1200,paid:null,inPlan:order.includes(l)}));
+  const S0=loans.map(l=>({l,bal:+l.bal||0,pm:payM(l),r:lnRate(l)/1200,paid:null,int:0,inPlan:order.includes(l)}));
   const car=gp.useCar&&+po.price?po:null;const carApplied=!!(car&&po.applied);const gpStart=gp.start||addM(CUR,2);const carLoan=car&&S0.find(x=>x.l.car);
   const stopSum=car?(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0):0;const fb=car?poFribil():0;
   let pool=Math.max(0,gpCash().v-(+gp.buffer||0));const rows=[];let freed=0,carEff=0;const fvMonthly=loans.reduce((s,l)=>s+fvExtraFor(l.id),0);
   const goals=st.goals||[];const gbal=goals.map(g=>+g.start||0);
   const lumpInfo={};let ym=addM(CUR,1);
   for(let i=0;i<120;i++){
-    const base=gp.monthly!=null&&gp.monthly!==''?+gp.monthly:gpBase(ym);
+    const base=sc&&sc.monthly!=null&&sc.monthly!==''?+sc.monthly:gp.monthly!=null&&gp.monthly!==''?+gp.monthly:gpBase(ym);
     let inflow=base+freed+carEff+fvMonthly;let lump=0;const det={};for(const x of S0)det[x.l.id]={pri:x.bal,rent:0,yd:0,sale:0};
     for(const x of (gp.lumps||[]))if(x.ym===ym)lump+=+x.amt||0;
     // salg af bil: billånet indfries af salget, resten går i puljen
-    if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
+    if(car&&ym===car.month){let rest=(+po.price||0)-(+po.saleCost||0);if(carLoan&&!carLoan.paid){{/* månedens ydelse betales først, så indfries resten (eller den kendte indfrielse fra långiver) */const x=carLoan,kb=knownAt(x.l,ym),it=x.bal*x.r,yd=Math.min(x.pm,x.bal+it),after=x.bal+it-yd;const pv=kb!=null?kb:after;rest-=pv;x.int+=it;x.salePaid=pv;Object.assign(det[x.l.id],{rent:it,yd,sale:pv,adj:kb!=null?after-kb:0})}carLoan.bal=0;carLoan.paid=ym;if(!carApplied)freed+=carLoan.pm}
       lump+=rest;if(!carApplied){carEff=stopSum-fb;inflow+=carEff}}
     pool+=inflow+lump;
     {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
     // faste ydelser og renter
-    for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
+    for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.int+=it;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
     const pays={};let saving=null;
     const avail=pool-earm;
     // engangsafdrag på lånene (betales af puljen)
@@ -1662,6 +1657,9 @@ function gpCalc(priceOverride,until){
     if(S0.filter(z=>z.inPlan).every(z=>z.paid)&&i>=2&&(!until||ym>=until))break;
     ym=addM(ym,1);
   }
+  /* lån, der ikke er væk, når planen stopper: regn videre med den faste ydelse */
+  const lastYm=rows.length?rows[rows.length-1].ym:CUR;
+  for(const z of S0){z.end=z.paid;if(!z.paid&&z.bal>0.5){const e=simL(z.l,z.bal,addM(lastYm,1),0);z.end=isFinite(e.n)?addM(lastYm,e.n):null;z.int+=isFinite(e.int)?e.int:0;z.intInf=!isFinite(e.int)}}
   return {rows,S0,order,pool,car,carLoan,fvMonthly,gp,po,lumpInfo}}
 function gpChart(R){
   const rows=R.rows;if(rows.length<2)return '';const W=760,H=220,L=64,Rr=12,T=12,B=30;const mx=Math.max(1,...rows.map(r=>r.debt),R.S0.filter(z=>z.inPlan).reduce((s,z)=>s+(+z.l.bal||0),0));
