@@ -1234,6 +1234,8 @@ function bindBudget(){
 const lnId=()=>'l'+Date.now().toString(36)+Math.floor(Math.random()*1000);
 const mDiff=(a,b)=>(+b.slice(0,4)-+a.slice(0,4))*12+(mNum(b)-mNum(a));
 const payM=l=>(+l.pay||0)/(+l.freq||1);
+/* bilposter, der stopper ved salget: beløbet i salgsmåneden (ellers højeste i det år) */
+function carPay(c){const ym=payoffObj().month||addM(CUR,1);const y=+ym.slice(0,4);const v=budgetFor(c,mNum(ym),y);if(v)return v;let mx=0;for(let m=1;m<=12;m++)mx=Math.max(mx,budgetFor(c,m,y));return mx}
 function curPay(c){const y=TODAY.getFullYear();const v=budgetFor(c,mNum(CUR),y);if(v)return v;let mx=0;for(let m=1;m<=12;m++)mx=Math.max(mx,budgetFor(c,m,y));return mx}
 function loanDefaults(){
   const st=S.settings;if(st.loans||S.demo)return;
@@ -1365,7 +1367,7 @@ function vLaan(){
   const carCats=st.cats.filter(c=>c.g===carG&&G(c.g).type==='expense'&&!(loans.some(l=>l.cat===c.id)));
   const inc=st.cats.filter(c=>G(c.g).type==='income');
   h+='<section class="panel"><h2>Firmabil</h2><p class="sub">Når bilen bliver firmabil, betaler firmaet driften. Vælg, hvilke poster der stopper fra '+mLabel(po.month,true)+', og skriv skatten af fri bil – eller lad feltet stå tomt, så bruges beløbet fra Løn og skat. Den skattepligtige værdi af bilen får du hos firmaet eller i SKATs beregner.</p><div class="chips" style="margin-top:10px">'+
-    (carCats.length?carCats.map(c=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-po="stop" value="'+c.id+'"'+((po.stopCats||[]).includes(c.id)?' checked':'')+'> '+esc(c.name)+' <span class="muted num">'+kr(curPay(c))+'</span></label>').join(''):'<span class="muted">Ingen bilposter fundet.</span>')+'</div>'+
+    (carCats.length?carCats.map(c=>'<label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" data-po="stop" value="'+c.id+'"'+((po.stopCats||[]).includes(c.id)?' checked':'')+'> '+esc(c.name)+' <span class="muted num">'+kr(carPay(c))+'</span></label>').join(''):'<span class="muted">Ingen bilposter fundet.</span>')+'</div>'+
     (()=>{const fb=fbCalc();const t=S.settings.tax;const fp=fbPerson();const n=v=>v==null?'':esc(String(v).replace('.',','));
    return '<div class="lnres" style="margin-top:12px;display:flex;flex-direction:column;gap:10px"><span class="label">Beregning af fri bil</span><div class="lnf">'+
    '<label class="row" style="gap:6px"><input type="checkbox" data-po="carNew"'+(po.carNew?' checked':'')+'> Bilen er under 3 år, når firmaet køber den (brug nyvognspris)</label>'+
@@ -1378,7 +1380,7 @@ function vLaan(){
    '<div class="muted" style="font-size:12.5px">Satser for 2026: 22,5 % af grundlaget og 700 % af ejerafgiften. De kan ændre sig fra år til år – tjek på skat.dk.</div></div>'})()+
     '<div class="lnf" style="margin-top:12px"><label class="field"><span class="label">Skat af fri bil pr. md</span><input class="inp num" inputmode="decimal" data-po="fribil" value="'+(po.fribil!=null?nf0.format(po.fribil):'')+'" placeholder="'+(fribilTax()?'beregnet '+nf0.format(fribilTax()):'0')+'"></label>'+
     (loans.some(l=>l.viaLon)?'<label class="field"><span class="label">Lønnen, der stiger, når et lån i lønnen er væk</span><select class="inp" data-po="incCat">'+inc.map(c=>'<option value="'+c.id+'"'+((po.incCat||inc[0]&&inc[0].id)===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></label>':'')+'</div></section>';
-  const stopSum=(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?curPay(c):0)},0);
+  const stopSum=(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0);
   const fbv=poFribil();const net=P.freedBud+P.freedLon+stopSum-fbv;
   h+='<div class="callout '+(net>=0?'ok':'warn')+'"><p><b>I alt pr. måned fra '+mLabel(po.month,true)+': '+(net>=0?'+':'')+kr(net)+'</b> Lån væk '+kr(P.freedBud+P.freedLon)+' + bildrift væk '+kr(stopSum)+' − skat af fri bil '+kr(fbv)+(po.fribil==null&&fbv?' (beregnet under Løn og skat)':'')+' – før skat af den højere løn, og det er et overslag.</p></div>';
   h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>Gennemfør i budgettet</h2><p class="sub">Sætter ydelsen til 0 fra '+mLabel(po.month,true)+' på de lån, der indfries helt. Lån, der bliver delvist indfriet, slutter tidligere. Lønnen hæves for lån, der er trukket i lønnen. De valgte bilposter stopper, og skat af fri bil lægges ind. Det gælder alle budgetår fra '+po.month.slice(0,4)+' og frem. Du kan altid fortryde.</p></div>'+
@@ -1629,7 +1631,7 @@ function gpCalc(priceOverride,until){
   const order=gp.order.map(id=>loans.find(l=>l.id===id)).filter(Boolean);
   const S0=loans.map(l=>({l,bal:+l.bal||0,pm:payM(l),r:lnRate(l)/1200,paid:null,inPlan:order.includes(l)}));
   const car=gp.useCar&&+po.price?po:null;const carApplied=!!(car&&po.applied);const gpStart=gp.start||addM(CUR,2);const carLoan=car&&S0.find(x=>x.l.car);
-  const stopSum=car?(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?curPay(c):0)},0):0;const fb=car?poFribil():0;
+  const stopSum=car?(po.stopCats||[]).reduce((s,id)=>{const c=catById(id);return s+(c?carPay(c):0)},0):0;const fb=car?poFribil():0;
   let pool=Math.max(0,gpCash().v-(+gp.buffer||0));const rows=[];let freed=0,carEff=0;const fvMonthly=loans.reduce((s,l)=>s+fvExtraFor(l.id),0);
   const goals=st.goals||[];const gbal=goals.map(g=>+g.start||0);
   const lumpInfo={};let ym=addM(CUR,1);
