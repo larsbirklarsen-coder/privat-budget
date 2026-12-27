@@ -22,10 +22,14 @@ Trin:
 1. ✅ Simulering for lån og bilsalg (fanen `sim`, `vSim()`, data i `settings.sim`). Lån har nu "kendt indfrielse" (`known` + `knownYm`), som bruges i både Lån og bilsalg, Simulering og Gældfri-planen. Lån kan vælges fra i Simulering (`settings.sim.hide`): de er så helt ude af beregningen i både Nu og Simulering, men ikke andre steder.
 2. ✅ Topmenuen er Overblik, Stamdata og Simulering (`GROUPS` og `TABGROUP` i `index.html`, sidemenu som "piller" i `.subnav`). Topknappen husker den sidst brugte side i gruppen. Et klik mere går til gruppens første side (første punkt i `GROUPS`).
 3. ✅ Overblik er skrivebeskyttet: `roify()` gør felter til tekst og fjerner knapper, der ændrer data (kun handlinger i `RO_OK` bliver), og viser et link til Stamdata. Samme side med felter ligger under Stamdata med id'et `e_<side>` (`EDIT_OF`), og `renderAll` bruger samme view-funktion.
-   - Overblik: Pengestrøm (første side, `vPenge()`: Nemkonto ind → Budget/Mad/Diverse/Opsparing → tilovers → afdrag, plus hvad der kan flyttes fra Budgetkontoen = laveste saldo i året; tal fra `planCalc` og `gpCalc`; kort pr. måned på mobil), Budget mod forbrug, Likviditet, Opsparing, Gældfri-plan, Fordeling.
-   - Stamdata: Budget, Fordeling, Opsparingsmål, Lån og bilsalg, Gældfri-plan, Løn og skat, Saldo og konti, Transaktioner, Kategorier og regler, Import og konto.
-   - Simulering: Simulering.
+   - Overblik: Pengestrøm (første side, `vPenge()`: Nemkonto ind → Budget/Mad/Diverse/Opsparing → tilovers, plus hvad der kan lånes fra Budgetkontoen = laveste saldo i året; kort pr. måned på mobil), Budget mod forbrug, Likviditet, Opsparing, Fordeling.
+   - Stamdata: Budget, Fordeling, Opsparingsmål, Løn og skat, Saldo og konti, Transaktioner, Kategorier og regler, Import og konto.
+   - Gæld (topknap, erstatter Simulering): Restgæld pr. lån (`vGaeld()`), Gældfri-plan (`e_plan`; `plan` sendes dertil), Lån og bilsalg, Simulering.
    - En ny side skal i `GROUPS`. Er den en resultatside med felter, så kommer den i `RO_TABS` og får en `e_`-udgave i Stamdata.
+4. ✅ (2026-12-27) **Gæld er helt ude af budgettet.** `planCalc` bruger ikke længere `gpYear` (GY er altid 0), Likviditet bruger ikke `gpCalc`, Opsparing (`vOps`) regner fremtiden med `osProj()` ud fra saldoen i dag + Fordeling + mål, og status-boksen viser ikke lån. Alt om lån ligger under Gæld.
+   - `vGaeld()`: "mangler for at indfri <første lån> efter startmåneden", tabellen "Pengene til ekstra afdrag" (primo + overskud + frigjort + engangsbeløb − til lån = ultimo) og én tabel pr. lån (primo, renter, ydelse, salg, ekstra, ultimo). Tallene kommer fra `gpCalc().rows[].det`.
+   - "Opsparing i dag" i Gældfri-planen (`gpCash()`): Lars' eget tal, ellers saldoen på opsparingskontiene fra seneste import.
+   - Årstal vælges kun i toppen (`#gYear`). Siderne har ingen årsknapper.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
