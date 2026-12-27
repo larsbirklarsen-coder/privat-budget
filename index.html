@@ -654,7 +654,7 @@ function renderHeader(){
 }
 function renderAll(keepScroll){
   if(!S.settings)return;
-  _domAcc=null;S._gpc=null;S._pc=null;
+  _domAcc=null;S._gpc=null;S._pc=null;S._lonEnd=null;
   if(S.loaded&&!S.demo&&!S._repaired){S._repaired=1;if(repairOutside())toast('Overførsler til lån og klassekasser tæller nu som udgifter')}
   const y=window.scrollY;
   const fk=focusKey(document.activeElement);
@@ -885,10 +885,15 @@ function xCats(cats,y,m){return cats.map(c=>({l:c.name,v:xMs(m).reduce((s,k)=>s+
 function xRoleCats(r){return S.settings.cats.filter(c=>{const t=G(c.g).type;if(t==='ignore'||t==='income')return false;const ro=roleOf(c);return r==='budget'?!['mad','diverse','lon','opspar'].includes(ro):ro===r})}
 function xMonths(kind,y,P,arr,sign){return xMs(0).map(k=>({l:MONL[k-1],v:sign*arr[k-1],x:kind+'|'+y+'|'+k}))}
 /* lønseddel-linjer ud fra taxCalc; bruges både på Løn og skat og i forklaringsboksen */
-function slipLines(p,c){const L=[{l:'Bruttoløn',v:c.brutto}];if(c.atp)L.push({l:'− ATP',v:-c.atp});
-  if(c.pens)L.push({l:'− Pension',v:-c.pens,note:[+p.pensionPct?String(p.pensionPct).replace('.',',')+' % af '+kr(c.pgrund):'',+p.pensionKr?kr(+p.pensionKr)+' fast':''].filter(Boolean).join(' + ')});
-  L.push({l:'= AM-grundlag',v:c.base,sum:1},{l:'− AM-bidrag '+AM_PCT+' %',v:-c.am},{l:'− A-skat',v:-c.askat,note:'('+kr(c.base-c.am)+(c.fb?' + fri bil '+kr(c.fb):'')+' − fradrag '+kr(+p.fradrag||0)+') × '+String(+p.traek||0).replace('.',',')+' %'});
-  if(c.efter)L.push({l:'− Træk efter skat',v:-c.efter});L.push({l:'= Netto',v:c.netto,sum:1});return L}
+function slipLines(p,c){const L=[{l:'Bruttoløn',v:c.brutto}];const pc=v=>String(+v||0).replace('.',',');
+  if(c.fb)L.push({l:'+ Værdi af fri bil',v:c.fb,note:'Beskattes, men trækkes fra igen nederst'});
+  if(c.atp)L.push({l:'− ATP',v:-c.atp});
+  if(c.pens)L.push({l:'− Pension',v:-c.pens,note:[+p.pensionPct?pc(p.pensionPct)+' % af '+kr(c.pgrund)+(p.feriePct!=null&&p.feriePct!==''?' ((løn'+(c.fb?' + fri bil':'')+') + '+pc(p.feriePct)+' % feriepenge + fritvalg)':''):'',+p.pensionKr?kr(+p.pensionKr)+' fast':''].filter(Boolean).join(' + ')});
+  L.push({l:'= AM-grundlag',v:c.amg,sum:1},{l:'− AM-bidrag '+AM_PCT+' %',v:-c.am},{l:'= A-indkomst',v:c.aind,sum:1},{l:'− A-skat',v:-c.askat,note:'('+kr(c.aind)+' − fradrag '+kr(+p.fradrag||0)+', rundet ned til '+kr(c.askG)+') × '+pc(p.traek)+' %'});
+  if(c.efter)L.push({l:'− Andet træk efter skat',v:-c.efter,note:'fx personaleforening'});
+  for(const x of (c.lon||[]))L.push({l:'− Afdrag '+x.l.name,v:-x.v,note:'Trækkes i lønnen, til lånet er betalt'+(lonLoanEnd(x.l)?' ('+mLabel(lonLoanEnd(x.l),true)+')':'')});
+  if(c.fb)L.push({l:'− Fri bil, udligning',v:-c.fb});
+  L.push({l:'= Til udbetaling',v:c.netto,sum:1});return L}
 /* samme regnestykke som netExtra, men med delene */
 function netParts(p,F,pf){const pen=F*(+p.pensionPct||0)/100*(pf||0);const b=F-pen;const am=b*AM_PCT/100;const sk=(b-am)*(+p.traek||0)/100;return {pen,b,am,sk,net:b-am-sk}}
 function xpCalc(key){
@@ -928,7 +933,7 @@ function xpCalc(key){
     const budLine={l:'I budgettet (det, Pengestrøm bruger)',v:bv,sum:1};
     const diff=calc=>Math.abs(calc-bv)>1?[{l:'Forskel: budget minus udregning',v:bv-calc,note:'Tryk “Brug i budgettet” under Løn og skat. Et lån, der trækkes i lønnen, kan også give en forskel.'}]:[];
     const pp=tp.find(q=>q.cat===c.id);
-    if(pp&&pp.brutto){const cc=taxCalc(pp,{fribil:0,y});return {t:T0,sub:'Regnet som en lønseddel ud fra tallene under Løn og skat. Skatten af fri bil er ikke med her. Den ligger som sin egen post.',lines:slipLines(pp,cc).concat([budLine],diff(cc.netto)),steps:1,ret:RS}}
+    if(pp&&pp.brutto){const cc=taxCalc(pp,{fribil:0,y,m});return {t:T0,sub:'Regnet som en lønseddel ud fra tallene under Løn og skat. Skatten af fri bil er ikke med her. Den ligger som sin egen post.',lines:slipLines(pp,cc).concat([budLine],diff(cc.netto)),steps:1,ret:RS}}
     const fv=/^fv_/.test(c.id)&&tp.find(q=>'fv_'+q.id===c.id);
     if(fv){const F=fvPlan(fv,y);const o=F.out[m-1];
       if(!o.fv)return {t:T0,sub:'Fritvalg udbetales kun i '+(F.pay.map(k=>MONL[k-1]).join(', ')||'ingen valgte måneder')+'. Måneder, der er gået, er ikke regnet om.',lines:[budLine],steps:1,ret:RS};
@@ -1484,9 +1489,9 @@ function payoffApply(){
   po.applied={at:CUR+'-'+pad(TODAY.getDate()),years:clone(st.years||{}),cats:clone(st.cats)};
   const inc=catById(po.incCat)||st.cats.find(c=>G(c.g).type==='income');let n=0;
   for(const r of P.rows){const l=r.l;const c=l.cat&&catById(l.cat);const extra=+l.extra||0;
-    if(r.status==='full'){if(l.viaLon){if(inc)budFrom(inc,ym,v=>v+r.pm)}else if(c&&!goalsFor(c.id))budFrom(c,ym,()=>0);n++;continue}
+    if(r.status==='full'){if(l.viaLon){/* lønnen styres af Løn og skat */}else if(c&&!goalsFor(c.id))budFrom(c,ym,()=>0);n++;continue}
     if((r.status==='part'||r.status==='keep')&&r.endAfter){
-      if(l.viaLon){if(inc){if(extra)budFrom(inc,ym,v=>v-extra);budFrom(inc,r.endAfter,v=>v+r.pm+extra)}}
+      if(l.viaLon){/* lønnen styres af Løn og skat */}
       else if(c&&!goalsFor(c.id)){if(l.afFri&&r.status==='part'&&ym<=l.afFri){const fq=+l.freq||1;const ip=r.rest*lnRate(l)/1200*fq;budFrom(c,ym,v=>v>0?ip:0)}
         if(extra)budFrom(c,ym,v=>v+extra);if(l.afFri&&r.after&&r.after.newPay)loanFutureToBudget(l,r.rest,ym,r.after.newPay);budFrom(c,r.endAfter,()=>0)}n++}}
   for(const id of (po.stopCats||[])){const c=catById(id);if(c)budFrom(c,ym,()=>0)}
@@ -1509,47 +1514,56 @@ function taxObj(){const st=S.settings;if(!st.tax){const inc=st.cats.filter(c=>G(
   return st.tax}
 function taxCalc(p,o){o=o||{};const brutto=+(o.brutto!=null?o.brutto:p.brutto)||0;
   const y=o.y||S.ui.budgetYear||TODAY.getFullYear();const fbM=(o.fribil!=null?+o.fribil:fbFor(p))/12;
-  const pgrund=p.feriePct!=null&&p.feriePct!==''?brutto*(1+(+p.feriePct)/100)+fvPctFor(p,y)/100*(brutto+fbM):brutto*(p.pensionBase!=null&&p.pensionBase!==''?+p.pensionBase:100)/100;
+  const fe=p.feriePct!=null&&p.feriePct!=='';
+  const pgrund=fe?(brutto+fbM)*(1+(+p.feriePct)/100+fvPctFor(p,y)/100):brutto*(p.pensionBase!=null&&p.pensionBase!==''?+p.pensionBase:100)/100;
   const pens=(+p.pensionKr||0)+pgrund*(+p.pensionPct||0)/100;const atp=+p.atp||0;
-  const base=Math.max(0,brutto-atp-pens);const am=Math.round(base*AM_PCT/100);
-  const fb=fbM;
-  const skattepl=base-am+fb;const askat=Math.floor(Math.max(0,skattepl-(+p.fradrag||0))*(+p.traek||0)/100);
+  const amg=Math.max(0,brutto+fbM-atp-pens);const am=Math.round(amg*AM_PCT/100);const aind=amg-am;
+  const askG=Math.floor(Math.max(0,aind-(+p.fradrag||0))/10)*10;const askat=Math.floor(askG*(+p.traek||0)/100);
   const efter=o.efterSkat!=null?+o.efterSkat:+p.efterSkat||0;
-  const netto=base-am-askat-efter;
-  return {brutto,pens,pgrund,atp,base,am,fb,skattepl,askat,efter,netto}}
+  const lon=o.m?lonLoanDed(p,y,o.m):[];const lonSum=lon.reduce((a,x)=>a+x.v,0);
+  const netto=aind-askat-efter-lonSum-fbM;
+  return {brutto,pens,pgrund,atp,askG,base:amg,amg,am,aind,fb:fbM,skattepl:aind,askat,efter,lon,lonSum,netto}}
+/* Lån, der trækkes i lønnen (viaLon), hører til den person, hvis løn står i "Lønnen, der stiger" under Lån og bilsalg (ellers den første).
+   Trækket stopper efter den måned, Gæld-planen har betalt lånet. */
+function lonLoans(p){const st=S.settings;const tp=(st.tax&&st.tax.persons)||[];const ic=(st.payoff||{}).incCat;const ow=tp.find(q=>q.cat&&q.cat===ic)||tp[0];return ow&&ow.id===p.id?(st.loans||[]).filter(l=>l.viaLon&&+l.pay):[]}
+function lonLoanEnd(l){S._lonEnd=S._lonEnd||{};if(l.id in S._lonEnd)return S._lonEnd[l.id];let e=null;
+  if(l.bal!=null&&l.bal!==''){if(!S._gpc)S._gpc=gpCalc();const z=S._gpc.S0.find(q=>q.l===l);e=z&&z.paid?z.paid:null}
+  if(l.end&&(!e||l.end<e))e=l.end;S._lonEnd[l.id]=e;return e}
+function lonLoanDed(p,y,m){const ym=y+'-'+pad(m);return lonLoans(p).filter(l=>{const e=lonLoanEnd(l);return !e||ym<=e}).map(l=>({l,v:+l.pay}))}
 /* månedlig skat af fri bil for den person, der har en fri bil-værdi */
-function fribilTax(){const t=S.settings.tax;if(!t)return 0;let s=0;for(const p of t.persons){if(!fbFor(p))continue;s+=taxCalc(p).askat-taxCalc(p,{fribil:0}).askat}return s}
+function fribilTax(){const t=S.settings.tax;if(!t)return 0;let s=0;for(const p of t.persons){if(!fbFor(p))continue;s+=taxCalc(p,{fribil:0}).netto-taxCalc(p).netto}return s}
 function vSkat(){
   const t=taxObj();const st=S.settings;const inc=st.cats.filter(c=>G(c.g).type==='income');
   const months=Array.from({length:25},(_,i)=>addM(CUR,i-12));
   const f=(p,lbl,k,ph,dec)=>'<label class="field"><span class="label">'+lbl+'</span><input class="inp num" inputmode="decimal" data-tp="'+p.id+'" data-tk="'+k+'" value="'+(p[k]==null?'':esc(dec?String(p[k]).replace('.',','):nf0.format(p[k])))+'" placeholder="'+(ph||'')+'"></label>';
   let h='<div><h1>Løn og skat</h1><p class="sub">Skriv tallene fra din lønseddel én gang. Så regner appen nettolønnen ud, og hvad den bliver, når noget ændrer sig – fx fri bil eller et lån, der stopper. Beregningen følger lønsedlen (AM-bidrag 8 % og din trækprocent efter fradrag). Det er et overslag, ikke en officiel skatteberegning. Tjek vigtige tal i din forskudsopgørelse på skat.dk.</p></div>';
-  for(const p of t.persons){const fbAll=fbFor(p);const fbNow=p.fribil!=null?fbAll:(fbActive(TODAY.getFullYear(),TODAY.getMonth()+1)?fbAll:0);
-    const c=taxCalc(p,{fribil:fbNow});const noFb=taxCalc(p,{fribil:0});const withFb=taxCalc(p,{fribil:fbAll});const fbStart=p.fribil==null&&!fbNow&&fbAll?payoffObj().month:null;
+  for(const p of t.persons){const fbAll=fbFor(p);const sYm=t.month||CUR,sY=+sYm.slice(0,4),sM=mNum(sYm);const fbNow=p.fribil!=null?fbAll:(fbActive(sY,sM)?fbAll:0);
+    const c=taxCalc(p,{fribil:fbNow,y:sY,m:sM});const noFb=taxCalc(p,{fribil:0});const withFb=taxCalc(p,{fribil:fbAll});const fbStart=p.fribil==null&&!fbNow&&fbAll?payoffObj().month:null;
     const diff=p.slipNetto!=null&&p.brutto?c.netto-p.slipNetto:null;
     h+='<section class="panel lncard"><div class="row spread"><input class="inp gname" data-tp="'+p.id+'" data-tk="name" value="'+esc(p.name)+'" aria-label="Navn"><button class="x" type="button" data-act="tpdel" data-id="'+p.id+'" aria-label="Fjern '+esc(p.name)+'">✕</button></div>'+
       (tpDone(p)&&p.closed&&!(S.ui.tpOpen||{})[p.id]?'<div class="row spread" style="gap:8px"><span>Lønseddel: brutto '+kr(p.brutto)+' · træk '+String(p.traek).replace('.',',')+' % · fradrag '+kr(+p.fradrag||0)+' · <b>netto i dag '+kr(c.netto)+'</b>'+(diff!=null?(Math.abs(diff)<=50?' <span class="pos">✓ passer med lønsedlen</span>':' <span class="neg">afviger '+kr(diff)+'</span>'):'')+'</span><button class="btn" type="button" data-act="tpopen" data-id="'+p.id+'" style="padding:4px 10px">Ret lønseddel-tal</button></div>':'<div class="lnf">'+f(p,'Bruttoløn pr. md','brutto','fx 45.000')+f(p,'Pension, eget bidrag %','pensionPct','fx 4',1)+f(p,'Feriepenge-opsparing % (pensionsgivende)','feriePct','fx 12,5',1)+(p.feriePct==null&&p.pensionBase!=null?f(p,'Pension beregnes af (% af lønnen)','pensionBase','100',1):'')+f(p,'Pension, eget bidrag kr.','pensionKr','0')+f(p,'ATP pr. md','atp','fx 99')+
-      f(p,'Trækprocent %','traek','fx 38',1)+f(p,'Fradrag pr. md','fradrag','fx 5.000')+f(p,'Fri bil – skattepligtig værdi pr. år','fribil','0')+f(p,'Træk efter skat pr. md','efterSkat','fx medarbejderlån')+
+      f(p,'Trækprocent %','traek','fx 38',1)+f(p,'Fradrag pr. md','fradrag','fx 5.000')+f(p,'Fri bil – skattepligtig værdi pr. år','fribil','0')+f(p,'Andet træk efter skat pr. md','efterSkat','fx personaleforening 50')+
       f(p,'Netto på lønsedlen (til kontrol)','slipNetto','valgfrit')+
       '<label class="field"><span class="label">Lønnen står i budgettet som</span><select class="inp" data-tp="'+p.id+'" data-tk="cat"><option value="">– ingen –</option>'+inc.map(x=>'<option value="'+x.id+'"'+(x.id===p.cat?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label></div>'+(tpDone(p)?'<div><button class="btn ghost" type="button" data-act="tpclose" data-id="'+p.id+'">Færdig – klap sammen</button></div>':''));
+    {const LL=lonLoans(p),ls=LL.reduce((a,l)=>a+(+l.pay||0),0);if(ls&&+p.efterSkat>=ls)h+='<div class="callout warn"><p><b>Trækket tælles måske to gange.</b> '+LL.map(l=>esc(l.name)+' ('+kr(+l.pay)+')').join(', ')+' trækkes nu automatisk i lønnen fra Lån og bilsalg. “Andet træk efter skat” er '+kr(+p.efterSkat)+' Skriv kun det andet træk der, fx personaleforening.</p><button class="btn" type="button" data-act="efterfix" data-id="'+p.id+'">Træk '+kr(ls)+' fra (bliver '+kr(+p.efterSkat-ls)+')</button></div>'}
     h+=vExtras(p);
     if(p.brutto){
-      h+='<div class="lnres"><div style="flex:1 1 280px"><span class="label">Lønseddel pr. md'+(c.fb?' (med fri bil)':'')+'</span><br>'+(c.pens&&p.feriePct!=null?'<span class="muted" style="font-size:12.5px">Pensionsgrundlag '+kr(c.pgrund)+' = løn + '+String(p.feriePct).replace('.',',')+' % feriepenge + fritvalgsopsparing</span><br>':'')+'<div class="slip">'+slipLines(p,c).map(o=>'<span'+(o.sum?' class="b"':'')+'>'+esc(o.l)+(o.note?'<small>'+esc(o.note)+'</small>':'')+'</span><span class="num'+(o.sum?' b':'')+'">'+nf0.format(Math.round(o.v)+0)+'</span>').join('')+'</div>'+(p.cat&&catById(p.cat)?'<button class="btn ghost" type="button" data-act="explain" data-x="incc~'+esc(p.cat)+'|'+S.ui.budgetYear+'|'+(S.ui.budgetYear===TODAY.getFullYear()?TODAY.getMonth()+1:1)+'" style="padding:2px 8px;margin-top:6px">Sammenlign med budgettet ›</button>':'')+'</div>'+
-        '<div><span class="label">Netto pr. md'+(fbStart?' i dag':'')+'</span><br><b class="num" style="font-size:20px">'+kr(c.netto)+'</b>'+(diff!=null?'<br><span class="'+(Math.abs(diff)<=50?'pos':'neg')+'">'+(Math.abs(diff)<=50?'Passer med lønsedlen':'Afviger '+kr(diff)+' fra lønsedlen – tjek trækprocent og fradrag')+'</span>':'')+'</div>'+
+      h+='<div class="lnres"><div style="flex:1 1 280px"><span class="label">Lønseddel '+mLabel(sYm,true)+'</span><br><span class="muted" style="font-size:12.5px">Måneden i “Fra måned” nederst</span>'+'<div class="slip">'+slipLines(p,c).map(o=>'<span'+(o.sum?' class="b"':'')+'>'+esc(o.l)+(o.note?'<small>'+esc(o.note)+'</small>':'')+'</span><span class="num'+(o.sum?' b':'')+'">'+nf0.format(Math.round(o.v)+0)+'</span>').join('')+'</div>'+(p.cat&&catById(p.cat)?'<button class="btn ghost" type="button" data-act="explain" data-x="incc~'+esc(p.cat)+'|'+sY+'|'+sM+'" style="padding:2px 8px;margin-top:6px">Sammenlign med budgettet ›</button>':'')+'</div>'+
+        '<div><span class="label">Til udbetaling '+mLabel(sYm,true)+'</span><br><b class="num" style="font-size:20px">'+kr(c.netto)+'</b>'+(diff!=null?'<br><span class="'+(Math.abs(diff)<=50?'pos':'neg')+'">'+(Math.abs(diff)<=50?'Passer med lønsedlen':'Afviger '+kr(diff)+' fra lønsedlen – tjek trækprocent og fradrag')+'</span>':'')+'</div>'+
         (fbFor(p)?'<div><span class="label">Fri bil'+(p.fribil==null?' (fra Lån-fanen)':'')+'</span><br>'+(fbStart?'Fra '+mLabel(fbStart,true)+': ':'')+'værdi '+kr(fbAll)+' pr. år. Koster '+kr(noFb.netto-withFb.netto)+' pr. md i skat. '+(fbStart?'Netto bliver '+kr(withFb.netto):'Uden fri bil: '+kr(noFb.netto))+'</div>':'')+
-        (+p.efterSkat?'<div><span class="label">Når træk efter skat stopper</span><br>Netto stiger til '+kr(taxCalc(p,{efterSkat:0,fribil:fbNow}).netto)+'</div>':'')+'</div>';
+        (c.lon.length?'<div><span class="label">Når lånet i lønnen er betalt</span><br>'+c.lon.map(x=>esc(x.l.name)+': '+(lonLoanEnd(x.l)?'sidste træk i '+mLabel(lonLoanEnd(x.l),true):'ikke inden 10 år')).join('<br>')+'. Derefter stiger udbetalingen med '+kr(c.lonSum)+'</div>':'')+'</div>';
     }
     h+='</section>'}
   h+='<div class="row"><button class="btn" type="button" data-act="tpadd">＋ Tilføj person</button></div>';
   const ready=t.persons.filter(p=>p.brutto&&p.traek!=null&&p.cat);
-  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>Brug nettolønnen i budgettet</h2><p class="sub">Sætter indtægten i budgettet til den beregnede nettoløn (uden fri bil) fra den valgte måned og frem, i alle budgetår. Skatten af fri bil lægges ind som egen post fra salgsmåneden, når du trykker Gennemfør under Lån.'+(ready.length?' Gælder: '+ready.map(p=>esc(p.name)+' '+kr(taxCalc(p).netto)).join(', ')+'.':' Udfyld bruttoløn og trækprocent, og vælg budgetposten først.')+'</p></div>'+
+  h+='<section class="panel row spread"><div style="flex:1 1 300px"><h2>Brug nettolønnen i budgettet</h2><p class="sub">Sætter indtægten i budgettet til den beregnede udbetaling (uden fri bil) fra den valgte måned og frem, i alle budgetår. Lån i lønnen trækkes, til Gæld-planen har betalt dem, og derefter stiger lønnen. Skatten af fri bil lægges ind som egen post fra salgsmåneden, når du trykker Gennemfør under Lån.'+(ready.length?' Gælder: '+ready.map(p=>esc(p.name)+' '+kr(taxCalc(p).netto)).join(', ')+'.':' Udfyld bruttoløn og trækprocent, og vælg budgetposten først.')+'</p></div>'+
     '<label class="field"><span class="label">Fra måned</span><select class="inp" data-tm="1">'+months.map(k=>'<option value="'+k+'"'+(k===(t.month||CUR)?' selected':'')+'>'+mLabel(k,true)+'</option>').join('')+'</select></label>'+
     '<button class="btn primary" type="button" data-act="taxapply"'+(ready.length?'':' disabled')+'>Brug i budgettet</button></section>';
   return h;
 }
 function taxApply(){const t=taxObj();const ym=t.month||CUR;let n=0;const st=S.settings;
   const ensure=(id,name)=>{let c=catById(id);if(!c){const g=(grp().find(x=>x.type==='income')||{}).id;c={id,name,g,b:{amt:0,f:1,s:1}};st.cats.push(c)}else c.name=name;return c};
-  for(const p of t.persons){if(!(p.brutto&&p.traek!=null&&p.cat))continue;const c=catById(p.cat);if(!c)continue;budFrom(c,ym,(x,m,y)=>taxCalc(p,{fribil:0,y}).netto);n++;
+  for(const p of t.persons){if(!(p.brutto&&p.traek!=null&&p.cat))continue;const c=catById(p.cat);if(!c)continue;budFrom(c,ym,(x,m,y)=>taxCalc(p,{fribil:0,y,m}).netto);n++;
     const plans={};const pl=y=>plans[y]||(plans[y]=fvPlan(p,y));if((+p.fvPct||+p.fvPct2)&&!p.fvLoan){const fc=ensure('fv_'+p.id,'Fritvalg ('+p.name+')');budFrom(fc,ym,(x,m,y)=>pl(y).out[m-1].fvNet)}
     for(const e of (p.extras||[])){if(!+e.amt)continue;const ec=ensure('ex_'+e.id,(e.name||'Ekstra')+' ('+p.name+')');budFrom(ec,ym,(x,m,y)=>m===+e.m&&exOn(e,y)?netExtra(p,+e.amt,e.pens===false?0:pfLon(p,y)):0)}}
   t.appliedSig=taxSig();markDirty('settings');renderAll(true);toast('Nettoløn, fritvalg og ekstra udbetalinger er lagt i budgettet fra '+mLabel(ym,true))}
@@ -1629,15 +1643,15 @@ function gpCalc(priceOverride,until){
     pool+=inflow+lump;
     {const m=mNum(ym),yy=+ym.slice(0,4);goals.forEach((g,k)=>{gbal[k]=Math.max(0,gbal[k]+gPm(g,yy)-goalUse(g,yy)[m-1])})}const earm=gbal.reduce((s,v)=>s+v,0);
     // faste ydelser og renter
-    for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
+    for(const x of S0){if(x.paid||x.bal<=0)continue;const it=x.bal*x.r,b0=x.bal;x.bal=x.bal+it-x.pm;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}det[x.l.id].rent=it;det[x.l.id].yd=b0+it-x.bal}
     const pays={};let saving=null;
     const avail=pool-earm;
     // engangsafdrag på lånene (betales af puljen)
-    for(const x of S0){if(x.paid||x.bal<=0){for(const q of (x.l.lumps||[]))if(q.ym===ym)lumpInfo[q.id]={done:true};continue}let once=0;for(const q of (x.l.lumps||[]))if(q.ym===ym){once+=+q.amt||0;lumpInfo[q.id]={avail:pool-earm,after:pool-earm-Math.min(+q.amt||0,x.bal)}}if(!once)continue;const p=Math.min(once,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;freed+=x.pm}}
+    for(const x of S0){if(x.paid||x.bal<=0){for(const q of (x.l.lumps||[]))if(q.ym===ym)lumpInfo[q.id]={done:true};continue}let once=0;for(const q of (x.l.lumps||[]))if(q.ym===ym){once+=+q.amt||0;lumpInfo[q.id]={avail:pool-earm,after:pool-earm-Math.min(+q.amt||0,x.bal)}}if(!once)continue;const p=Math.min(once,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}}
     // ekstra afdrag i rækkefølge; lån med 'spar op' indfries først, når puljen dækker restgæld + omkostning
     if(ym>=gpStart)for(const x of S0.filter(z=>z.inPlan).sort((a,b)=>order.indexOf(a.l)-order.indexOf(b.l))){if(x.paid||x.bal<=0)continue;
-      if(lnSave(x.l)){const need=x.bal+(+x.l.cost||0);if(pool-earm>=need){pool-=need;pays[x.l.id]=(pays[x.l.id]||0)+need;x.bal=0;x.paid=ym;freed+=x.pm;continue}saving={id:x.l.id,need,have:Math.max(0,pool-earm)};break}
-      if(pool-earm<=0)break;const p=Math.min(pool-earm,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;freed+=x.pm}}
+      if(lnSave(x.l)){const need=x.bal+(+x.l.cost||0);if(pool-earm>=need){pool-=need;pays[x.l.id]=(pays[x.l.id]||0)+need;x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm;continue}saving={id:x.l.id,need,have:Math.max(0,pool-earm)};break}
+      if(pool-earm<=0)break;const p=Math.min(pool-earm,x.bal);x.bal-=p;pool-=p;pays[x.l.id]=(pays[x.l.id]||0)+p;if(x.bal<=0.5){x.bal=0;x.paid=ym;if(!x.l.viaLon)freed+=x.pm}}
     rows.push({ym,det,base,inflow,lump,pays,saving,avail,earm,adj:inflow-base,pool,debt:S0.filter(z=>z.inPlan).reduce((s,z)=>s+z.bal,0),bals:Object.fromEntries(S0.map(z=>[z.l.id,z.bal]))});
     if(S0.filter(z=>z.inPlan).every(z=>z.paid)&&i>=2&&(!until||ym>=until))break;
     ym=addM(ym,1);
@@ -1752,7 +1766,7 @@ function roify(root){
 function subSeg(){const g=TABGROUP[S.ui.tab];if(!g||!GROUPS[g]||GROUPS[g].length<2)return '';return '<div class="subnav" role="group" aria-label="Undermenu">'+GROUPS[g].map(([t,n])=>'<button type="button" data-act="tab" data-tab="'+t+'" aria-pressed="'+(S.ui.tab===t)+'">'+n+'</button>').join('')+'</div>'}
 function vMere(){const it=[['trans','Transaktioner','Alle bankposter – søg og ret kategori'],['likviditet','Likviditet','Saldoen 12 måneder frem'],['fordeling','Fordeling','Lønnen fordelt på konti og opsparingsmål'],['regler','Kategorier og regler','Hvordan bankposterne sorteres'],['import','Import og konto','Bankfil fra Nykredit (pc), eksport og log ud']];
   return '<div><h1>Mere</h1></div><div class="kpis">'+it.map(([t,n,d])=>'<button type="button" class="kpi" style="text-align:left;cursor:pointer" data-act="tab" data-tab="'+t+'"><span class="v" style="font-family:var(--f-ui);font-size:18px">'+n+' ›</span><span class="s">'+d+'</span></button>').join('')+'</div>'}
-const taxSig=()=>{const t=S.settings.tax;return t?JSON.stringify(t.persons.map(p=>{const o=Object.assign({},p);delete o.slipNetto;delete o.name;delete o.closed;return o})):''};
+const taxSig=()=>{const t=S.settings.tax;return t?JSON.stringify([t.persons.map(p=>{const o=Object.assign({},p);delete o.slipNetto;delete o.name;delete o.closed;return o}),(S.settings.loans||[]).filter(l=>l.viaLon).map(l=>[l.id,+l.pay||0,lonLoanEnd(l)])]):''};
 function vStatus(){
   if(S.demo)return '';const st=S.settings;const items=[];const ny=TODAY.getFullYear()+1;
   const nk=inbox().length;if(nk)items.push(['warn',nk+' bankposter mangler kategori','openkat','']);
@@ -2268,6 +2282,7 @@ document.addEventListener('click',e=>{
   const a=e.target.closest('[data-act]');if(!a)return;const act=a.dataset.act;
   switch(act){
     case 'explain':xpOpen(a.dataset.x,false);break;
+    case 'efterfix':{const p=taxObj().persons.find(q=>q.id===a.dataset.id);if(p){const ls=lonLoans(p).reduce((x,l)=>x+(+l.pay||0),0);p.efterSkat=Math.max(0,(+p.efterSkat||0)-ls);markDirty('settings');renderAll(true);toast('Andet træk efter skat er nu '+kr(p.efterSkat))}break}
     case 'xdrill':xpOpen(a.dataset.x,true);break;
     case 'xback':{const st=S.ui.xp||[];st.pop();const k=st.pop();if(k)xpOpen(k,true);else xpClose();break}
     case 'xclose':xpClose();break;
