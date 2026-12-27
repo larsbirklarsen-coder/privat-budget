@@ -41,6 +41,16 @@ Trin:
    - ✅ **Trin 2 (2026-12-27): handlinger.** `gplan.acts` (gemt) og `sim.acts` (kun i Simulering): `{kind:'bud'|'akt'|'pay', amt, ym, loan, rep, repYm}` (`ACT_KIND`). `gpCalc` lægger bud/akt i puljen (`r.actBud`, `r.actAkt`), trækker tilbagebetaling til Budgetkontoen fra (`r.repay`, via `actOut`) og indfrier hele lånet ved `pay` (`lumpInfo[id].need/after`). `planCalc` trækker det, der skyldes Budgetkontoen, fra saldoen (`badj`), så Likviditet, Pengestrøm ("kan lånes") og forklaringen `free` følger med. Opsparing (`osGaeld`/`osProj`) viser tilbagebetalingen i "Til lån og tilbage til Budgetkontoen" og i forklaringen `osg`. Simulering: sektion 2 "Hvad kan jeg gøre mere?", resultat med Konti (opsparing laveste/tilbage på dagens niveau, Budgetkonto laveste/betalt tilbage, aktiver fra Nordnet), advarsler (opsparing i minus, målene brugt, Budgetkonto i minus) og "Konti måned for måned" (`simKonti`, 24 mdr., 3 års horisont). Gem som plan flytter handlingerne til `gplan.acts`; de vises og slettes under Gældfri-plan ("Handlinger i planen").
    - Lars' regel: intet bygges, uden at det bruges alle steder, hvor det giver mening. Aldrig to beregninger af det samme tal.
 
+10. ✅ (2026-12-27) **Saldi pr. ultimo og dækning pr. dato.** Lars regner som i et regnskab: alle saldi er ultimo, og faste overførsler sker sidste bankdag (`lastBankDay`, danske banklukkedage i `bankHolidays`).
+   - `drawInfo(kat)` finder ud fra importen, hvilken dag en post plejer at blive trukket, og om den trækkes ultimo (fx Totalkredit).
+   - `planCalc` deler Budgetkontoens poster i `pre` (trækkes før overførslen) og `post` (trækkes ultimo). Den giver `bprim` (primo), `blow` (laveste i måneden = primo − pre) og `bsal` (ultimo).
+   - Den automatiske overførsel sørger for, at `blow` og `bsal` aldrig kommer under `plan.bmin` ("Laveste tilladte saldo", fx −30.000 ved overtræk).
+   - Startsaldoen er "Saldo ultimo december året før". Lars kan skrive sit eget tal pr. år (`plan.y[år].start`, arves ikke til næste år). Ellers regnes den af `budStartAuto`: saldoen fra importen + manglende overførsel − manglende træk.
+   - Forklaringsnøgler: `blow|år|md` og `bstart|år`.
+   - Samme beregning bruges i "Kan lånes", i Likviditet (kolonnen "Budgetkonto, laveste i md.") og i Simulering (`simKonti`).
+   - Mad og Diverse viser "Laveste i måneden".
+   - Det valgte år huskes (`setYear`, localStorage `pb.year`).
+
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
 - Appen skal virke på mobilen og kunne lægges på hjemmeskærmen på iPhone. Brug ikke magic link.
