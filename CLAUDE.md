@@ -35,6 +35,7 @@ Trin:
    - Nøgler i Budget mod forbrug: `ovb|kat` (budget), `ova|kat` (bankposter), `ovr|kat` (rest), `ovgb|gruppe`.
    - Lars' regel: et tal uden vej til udregningen opfattes som en fejl. Nye resultattal skal have en `xb`-nøgle.
 6. ✅ (2026-12-27) **Indtægterne fordelt.** Pengestrøm har én linje pr. indtægtspost (løn Lars, løn Maria, fritvalg, børnepenge …) og "= Ind på Nemkontoen i alt". Nøglen `incc~<kategori>|år|måned` viser lønsedlen (`slipLines`), fritvalg og ekstra udbetalinger (`netParts`) eller budgetposten og advarer, hvis budgettet afviger fra udregningen. Løn og skat viser lønsedlen linje for linje.
+7. ✅ (2026-12-27) **Pengene tælles kun én gang.** Opsparing og Gæld bruger samme pulje: `osProj` lægger Gæld-planens penge ind (bilsalg, frigjort ydelse) og trækker ekstra afdrag fra (`osGaeld`, linjerne "Bilsalg, frigjort ydelse m.m." og "Til lån", nøgle `osg|ym`). Gæld-planens månedlige beløb er nu `gpBase(ym)` = det, Fordeling netto sætter på opsparingen (`planCalc(y).osIn − osOut`), ikke hele budgettets overskud (`budgetSurplus`), fordi bufferen på Budgetkontoen ikke kan bruges to steder.
 
 ## Regler
 - **Ingen budgettal eller personlige data i repoet.** Repoet er offentligt. Data ligger kun i Supabase.
